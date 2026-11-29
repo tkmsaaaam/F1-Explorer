@@ -60,17 +60,22 @@ def current_report() -> "SessionReport | None":
     return _CURRENT_REPORT.get()
 
 
-def _figure_meta(figure_json: str) -> dict[str, Any] | None:
-    """Return the figure's layout meta dict, or None on any shape drift.
-
-    A shape drift in one figure's meta must not abort the whole report
-    write; callers then simply skip the meta-driven details block.
-    """
+def _figure_metadata(figure_json: str) -> tuple[dict[str, Any], bool]:
+    """Read layout metadata and detect table traces for the report card."""
     try:
-        meta = json.loads(figure_json).get("layout", {}).get("meta", {})
-    except (KeyError, TypeError, ValueError):
-        return None
-    return meta if isinstance(meta, dict) else None
+        figure = json.loads(figure_json)
+    except ValueError:
+        return {}, False
+    if not isinstance(figure, dict):
+        return {}, False
+
+    layout = figure.get("layout")
+    meta = layout.get("meta") if isinstance(layout, dict) else None
+    data = figure.get("data")
+    has_table = isinstance(data, list) and any(
+        isinstance(trace, dict) and trace.get("type") == "table" for trace in data
+    )
+    return (meta if isinstance(meta, dict) else {}), has_table
 
 
 def _slug(value: str) -> str:
@@ -316,14 +321,12 @@ class SessionReport:
                 body.append(f'<article class="figure-card" id="{escape(item.anchor)}"><h3>{escape(item.title)}</h3>')
                 figure_json = item.figure_json
                 if figure_json is not None:
-                    is_long_run_selection = '"f1ExplorerKind":"longRunSelection"' in figure_json
-                    # Parse the layout meta once for all meta-driven blocks;
-                    # a shape drift yields None and each block simply skips.
-                    meta = _figure_meta(figure_json)
-                    timing_note = meta.get("segmentTimingNote") if meta is not None else None
+                    meta, is_table = _figure_metadata(figure_json)
+                    figure_kind = meta.get("f1ExplorerKind")
+                    timing_note = meta.get("segmentTimingNote")
                     if isinstance(timing_note, str):
                         body.append(f'<p class="segment-timing-note">{escape(timing_note)}</p>')
-                    evidence = meta.get("gapEvidence") if meta is not None else None
+                    evidence = meta.get("gapEvidence")
                     if isinstance(evidence, list):
                         body.append('<details><summary>同ラップ通過差の比較車番・欠測理由</summary>'
                                     '<p>路上の直前車ではありません。上流の通過欠落を検出できない場合があります。</p>'
@@ -337,22 +340,21 @@ class SessionReport:
                         body.append("</table></details>")
                     data_id = f"figure-data-{_slug(item.anchor)}"
                     safe_json = figure_json.replace("<", "\\u003c") if figure_json else "{}"
-                    is_table = '"type":"table"' in figure_json
-                    is_qualifying_best = '"f1ExplorerKind":"qualifyingBest"' in figure_json
-                    is_race_laptime = '"f1ExplorerKind":"raceLapTime"' in figure_json
-                    is_speed_chart = ('"f1ExplorerKind":"qualifyingSpeed"' in figure_json or
-                                      '"f1ExplorerKind":"practiceSpeed"' in figure_json)
-                    kind = (" table" if is_table else "") + (" qualifying-best" if is_qualifying_best else "")
-                    if is_race_laptime:
+                    classes = "plotly-container"
+                    if is_table:
+                        classes += " table"
+                    if figure_kind == "qualifyingBest":
+                        classes += " qualifying-best"
+                    if figure_kind == "raceLapTime":
                         body.append('''<div class="r02-rules"><strong>マーカーの見方</strong><table><thead><tr><th>ラップ開始時の状況</th><th>クリーンラップ</th><th>非クリーンラップ</th></tr></thead><tbody><tr><th>前走車とのギャップが2.000秒以内</th><td><span class="r02-swatch r02-close-clean"></span>白塗り＋チームカラー枠</td><td><span class="r02-swatch r02-close-unclean"></span>白塗り＋細い黒枠</td></tr><tr><th>2.000秒超またはギャップ不明</th><td><span class="r02-swatch r02-normal-clean"></span>チームカラー塗り</td><td><span class="r02-swatch r02-normal-unclean"></span>チームカラー塗り＋細い黒枠</td></tr></tbody></table><p>前走車は順位ではなく、ラップ開始時点で直前にコントロールラインを通過した車です。非クリーンラップにはSC・VSC・黄旗、ピットイン／アウト、計測精度不足などを含みます。判定はラップ開始時点を基準とし、ラップ途中で追いついたケースは含みません。</p></div>''')
-                    if is_speed_chart:
+                    if figure_kind in ("qualifyingSpeed", "practiceSpeed"):
                         body.append('''<div class="speed-rules"><strong>速度ラベルの見方</strong><p>太字は、計測地点で前走車が0秒超〜2.000秒以内にいたことを示します。スリップストリームによる速度向上の可能性を示すもので、因果関係を確定するものではありません。<code>SpeedST</code>はFastF1のデータに正確な計測位置・時刻がないため、太字判定の対象外です。Q-02の「トウあり」は太字、「トウなし」は通常表示です。ギャップ不明時も通常表示です。</p></div>''')
-                    if is_long_run_selection:
-                        records = meta.get("longRunSelection") if meta is not None else None
+                    if figure_kind == "longRunSelection":
+                        records = meta.get("longRunSelection")
                         if isinstance(records, list):
                             body.append(selection_details(records))
                     body.append(
-                        f'<div class="plotly-container{kind}" data-plotly-source="{escape(data_id)}" '
+                        f'<div class="{classes}" data-plotly-source="{escape(data_id)}" '
                         f'data-report-section="{escape(item.section)}"></div>'
                     )
                     body.append(f'<script type="application/json" id="{escape(data_id)}">{safe_json}</script>')

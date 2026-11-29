@@ -203,6 +203,12 @@ camera button while viewing the report offline. Existing PNG files are retained,
 are excluded from the new success manifest. Visualization calls outside an
 active session report continue to save their images.
 
+When adding a report figure that needs chart-specific behavior, set
+`layout.meta.f1ExplorerKind`. For example, the telemetry comparison figure
+defines its five tabs and sets `telemetryComparison` so the report skips the
+generic line-chart range sliders.
+The report applies table styling when the figure contains a Plotly table trace.
+
 In Qualifying and Sprint Qualifying, the lap-time table and time-axis chart
 show laps from Q1-Q3 (SQ1-SQ3) and leave out pit-in and pit-out laps. If the
 periods cannot be determined, both charts use every non-pit lap in the session

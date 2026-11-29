@@ -395,6 +395,50 @@ class SessionReportTest(unittest.TestCase):
                 html = report.write().read_text()
         self.assertIn('<p class="segment-timing-note">補間推定値 &lt;精度保証なし&gt;</p>', html)
 
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_card_kind_comes_from_layout_meta(self, _runtime):
+        cases = (
+            ("raceLapTime", 'class="r02-rules"'),
+            ("practiceSpeed", 'class="speed-rules"'),
+            ("qualifyingSpeed", 'class="speed-rules"'),
+            ("qualifyingBest", 'class="plotly-container qualifying-best"'),
+        )
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for kind, marker in cases:
+                for location, pretty in (("layout", False), ("layout", True), ("trace", False)):
+                    with self.subTest(kind=kind, location=location, pretty=pretty):
+                        meta = {"label": "example", "f1ExplorerKind": kind}
+                        figure = {"data": [{"type": "scatter"}], "layout": {}}
+                        owner = figure["layout"] if location == "layout" else figure["data"][0]
+                        owner["meta"] = meta
+                        payload = json.dumps(figure, indent=2, sort_keys=True) if pretty else json.dumps(
+                            figure, separators=(",", ":"))
+                        report = SessionReport(SimpleNamespace(name="Race"), root)
+                        report.register_plotly(MagicMock(**{"to_json.return_value": payload}),
+                                               root / "laptime_by_lap_number.png")
+                        html = report.write().read_text()
+                        self.assertIn('data-plotly-source="figure-data-', html)
+                        self.assertEqual(marker in html, location == "layout")
+
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_table_style_uses_only_actual_table_traces(self, _runtime):
+        table = {"type": "table"}
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for trace_type in ("scatter", "table"):
+                with self.subTest(trace_type=trace_type):
+                    figure = {"data": [{"type": trace_type}],
+                              "layout": {"template": {"data": {"table": [table]}}}}
+                    payload = json.dumps(figure, indent=2) if trace_type == "table" else json.dumps(
+                        figure, separators=(",", ":"))
+                    report = SessionReport(SimpleNamespace(name="Race"), root)
+                    report.register_plotly(MagicMock(**{"to_json.return_value": payload}),
+                                           root / "gap_ahead_table.png")
+                    html = report.write().read_text()
+                    css = "plotly-container table" if trace_type == "table" else "plotly-container"
+                    self.assertIn(f'class="{css}" data-plotly-source=', html)
+
 
 if __name__ == "__main__":
     unittest.main()

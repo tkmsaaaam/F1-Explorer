@@ -92,6 +92,70 @@ Promise.resolve().then(async () => {
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.parametrize(
+    "kind,trace_kind,section,expect_map,expect_sliders",
+    [
+        ("trackMap", None, "Race", True, False),
+        ("qualifyingTrackMap", None, "Telemetry", True, False),
+        ("trackMapComparison", None, "Race", True, False),
+        ("telemetryComparison", None, "Race", False, False),
+        (None, "trackMapComparison", "Telemetry", False, True),
+    ],
+)
+def test_layout_kind_selects_map_and_range_controls(
+    tmp_path, kind, trace_kind, section, expect_map, expect_sliders
+):
+    if shutil.which("node") is None:
+        pytest.skip("Node.js is required for the embedded JavaScript test")
+    with patch("f1_explorer.visualizations.report._plotly_js", return_value=""):
+        html = SessionReport(SimpleNamespace(name="Race"), tmp_path).write().read_text()
+    script = re.findall(r"<script>(.*?)</script>", html, re.S)[-1]
+    fixture = json.dumps({
+        "figure": {
+            "data": [{"type": "scatter", "mode": "lines", "y": [1, 2],
+                      "meta": {"f1ExplorerKind": trace_kind}}],
+            "layout": {"meta": {"f1ExplorerKind": kind},
+                       "yaxis": {"scaleanchor": "x", "scaleratio": 1} if expect_map else {}},
+        },
+        "section": section, "expectMap": expect_map, "expectSliders": expect_sliders,
+    })
+    harness = r'''
+const assert = require("node:assert/strict");
+const {figure, section, expectMap, expectSliders} = FIXTURE;
+let controls;
+const node = {
+  dataset: {plotlySource: "source", reportSection: section},
+  parentNode: {insertBefore(element) { controls = element; }},
+  on() {},
+};
+global.document = {
+  getElementById() { return {textContent: JSON.stringify(figure, null, 2)}; },
+  querySelectorAll(selector) { return selector === ".zoomable-image" ? [] : [node]; },
+  createElement() { return {querySelectorAll() {return [];}, querySelector() {return {};}}; },
+};
+global.window = {Plotly: {
+  newPlot(node, data, layout, options) {
+    node._fullLayout = layout;
+    node.options = options;
+    return Promise.resolve();
+  },
+}};
+SCRIPT
+Promise.resolve().then(() => {
+  const layout = node._fullLayout;
+  assert.equal(Boolean(layout.xaxis?.rangeslider?.visible), expectSliders);
+  assert.equal(controls?.className === "y-range-controls", expectSliders);
+  assert.equal(node.options.scrollZoom, expectMap);
+  if (expectMap) {
+    assert.equal(layout.yaxis.scaleanchor, "x");
+    assert.equal(layout.yaxis.scaleratio, 1);
+  }
+}).catch(error => {console.error(error); process.exitCode=1;});
+'''.replace("FIXTURE", fixture).replace("SCRIPT", script)
+    result = subprocess.run(["node", "-"], input=harness, text=True, capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stderr
+
+
 @pytest.mark.parametrize("channels", ["both", "split", "gear_only", "speed_only", "none"])
 def test_track_map_keeps_driver_and_metric_selection(tmp_path, channels):
     if shutil.which("node") is None:
@@ -179,7 +243,7 @@ function apply(button) {
   visible = button.args[0].visible;
   assert.equal(state["yaxis.autorange"], false);
 }
-for (const index of [4, 1, 3, 0]) {
+for (const index of [4, 1, 3, 2, 0]) {
   const button = fixture.populated[index];
   apply(button);
   assert.equal(state["yaxis.tickmode"], [3,4].includes(index) ? "array" : "auto");
