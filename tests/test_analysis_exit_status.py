@@ -77,7 +77,7 @@ def analysis(request, monkeypatch, tmp_path):
         monkeypatch.setattr(session_pipeline, "persist_resolution", MagicMock())
         monkeypatch.setattr(module, "_circuit_info_or_none", MagicMock(return_value=None))
         monkeypatch.setattr(module, "save_plotly", MagicMock())
-        for function in ("plot_flat_out", "plot_ideal_best", "plot_ideal_best_diff",
+        for function in ("plot_flat_out", "plot_ideal_best_pair",
                          "plot_speed_and_laptime", "plot_tyre_age_and_laptime"):
             monkeypatch.setattr(module.short_runs, function, MagicMock())
         if category == "practice":

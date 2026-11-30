@@ -94,8 +94,7 @@ def _figures(session, config, log, output_dir) -> tuple[Path, ...]:
     elif fastest is None:
         log.info("fastest info is None; skipping circuit-dependent analysis")
     short_runs.plot_flat_out(session, log)
-    short_runs.plot_ideal_best(session, log)
-    short_runs.plot_ideal_best_diff(session, log)
+    short_runs.plot_ideal_best_pair(session, log, output_dir=output_dir)
     short_runs.plot_speed_and_laptime(session, log)
     short_runs.plot_tyre_age_and_laptime(session, log)
     save_plotly(

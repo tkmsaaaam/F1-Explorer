@@ -1,5 +1,6 @@
 import math
 from pathlib import Path
+from typing import NamedTuple
 
 from f1_explorer.circuit import circuit_info_or_none
 
@@ -184,64 +185,72 @@ def _best_sector_seconds(laps: Laps) -> tuple[float, float, float]:
     return tuple(minima)
 
 
-@tracer.start_as_current_span("plot_ideal_best")
-def plot_ideal_best(session: Session, log: structlog.stdlib.BoundLogger, *, output_dir: str | Path | None = None):
-    """y = 理論値
-    x = ラップタイム
-    Args:
-        session: 分析対象のセッション
-        log: ロガー
-    """
-    fig = go.Figure()
+class _IdealBestPoint(NamedTuple):
+    acronym: str
+    best_seconds: float
+    ideal_seconds: float
+    color: str
+
+
+def _ideal_best_points(session: Session, log: structlog.stdlib.BoundLogger) -> list[_IdealBestPoint]:
+    if any(session.laps.get(column) is None for column in ("IsAccurate", "IsPersonalBest", "LapTime")):
+        return []
+    accurate_laps = session.laps[session.laps["IsAccurate"].eq(True).fillna(False)]
+    if accurate_laps.empty:
+        return []
+    points: list[_IdealBestPoint] = []
     for driver_number in session.drivers:
-        laps = session.laps[session.laps.IsAccurate].pick_drivers(driver_number).sort_values(by='LapNumber')
+        laps = accurate_laps.pick_drivers(driver_number)
         if laps.empty:
             continue
         fastest = laps.pick_fastest()
         if fastest is None:
             continue
-        x = fastest.LapTime.total_seconds()
+        best_seconds = fastest.LapTime.total_seconds()
+        if not math.isfinite(best_seconds) or best_seconds <= 0:
+            continue
         try:
-            sec1, sec2, sec3 = _best_sector_seconds(laps)
+            sector1, sector2, sector3 = _best_sector_seconds(laps)
         except (AttributeError, TypeError, ValueError) as error:
             log.warning("Skipping ideal-best point with unavailable sector times", driver_number=driver_number, reason=str(error))
             continue
-        y = sec1 + sec2 + sec3
         acronym = laps.Driver.iloc[0]
         color = resolve_team_color(laps["Team"].iloc[0] if "Team" in laps else None, session)
-        _add_summary_point(fig, acronym, x, y, color)
-    _save_summary_scatter(fig, session, log, output_dir, "ideal_best",
-                          "Best Lap Time [s]", "Ideal Lap Time (Sum of Best Sectors) [s]")
+        points.append(_IdealBestPoint(acronym, best_seconds, sector1 + sector2 + sector3, color))
+    return points
+
+
+def _plot_ideal_best(points: list[_IdealBestPoint], session: Session, log: structlog.stdlib.BoundLogger,
+                     output_dir: str | Path | None, *, difference: bool) -> None:
+    fig = go.Figure()
+    for point in points:
+        x = point.ideal_seconds - point.best_seconds if difference else point.best_seconds
+        _add_summary_point(fig, point.acronym, x, point.ideal_seconds, point.color)
+    key = "ideal_best_diff" if difference else "ideal_best"
+    x_label = "Ideal Lap Time - Best Lap Time [s]" if difference else "Best Lap Time [s]"
+    _save_summary_scatter(fig, session, log, output_dir, key, x_label,
+                          "Ideal Lap Time (Sum of Best Sectors) [s]")
+
+
+@tracer.start_as_current_span("plot_ideal_best")
+def plot_ideal_best(session: Session, log: structlog.stdlib.BoundLogger, *, output_dir: str | Path | None = None):
+    """Plot ideal lap time against the driver's best lap time in seconds."""
+    _plot_ideal_best(_ideal_best_points(session, log), session, log, output_dir, difference=False)
 
 
 @tracer.start_as_current_span("plot_ideal_best_diff")
 def plot_ideal_best_diff(session: Session, log: structlog.stdlib.BoundLogger, *, output_dir: str | Path | None = None):
-    """y = 理論ラップタイム、x = 理論ラップタイム - ベストラップタイム（秒）。
-    Args:
-        session: 分析対象のセッション
-        log: ロガー
-    """
-    fig = go.Figure()
-    for driver_number in session.drivers:
-        laps = session.laps[session.laps.IsAccurate].pick_drivers(driver_number).sort_values(by='LapNumber')
-        if laps.empty:
-            continue
-        acronym = laps.Driver.iloc[0]
-        color = resolve_team_color(laps["Team"].iloc[0] if "Team" in laps else None, session)
-        try:
-            sec1, sec2, sec3 = _best_sector_seconds(laps)
-        except (AttributeError, TypeError, ValueError) as error:
-            log.warning("Skipping ideal-best-difference point with unavailable sector times", driver_number=driver_number, reason=str(error))
-            continue
-        y = sec1 + sec2 + sec3
-        fastest = laps.pick_fastest()
-        if fastest is None:
-            continue
-        x = y - fastest.LapTime.total_seconds()
-        _add_summary_point(fig, acronym, x, y, color)
-    _save_summary_scatter(fig, session, log, output_dir, "ideal_best_diff",
-                          "Ideal Lap Time - Best Lap Time [s]",
-                          "Ideal Lap Time (Sum of Best Sectors) [s]")
+    """Plot ideal lap time against ideal minus best lap time in seconds."""
+    _plot_ideal_best(_ideal_best_points(session, log), session, log, output_dir, difference=True)
+
+
+@tracer.start_as_current_span("plot_ideal_best_pair")
+def plot_ideal_best_pair(session: Session, log: structlog.stdlib.BoundLogger, *,
+                         output_dir: str | Path | None = None) -> None:
+    """Write both ideal-best charts from the same ordered driver observations."""
+    points = _ideal_best_points(session, log)
+    _plot_ideal_best(points, session, log, output_dir, difference=False)
+    _plot_ideal_best(points, session, log, output_dir, difference=True)
 
 
 @tracer.start_as_current_span("plot_gear_shift_on_track")

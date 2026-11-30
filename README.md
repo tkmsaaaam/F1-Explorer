@@ -215,6 +215,12 @@ periods cannot be determined, both charts use every non-pit lap in the session
 instead, and the per-period choices in the best-time and speed charts show no
 valid time.
 
+The two ideal-best charts in Practice, Qualifying, and Sprint Qualifying show
+the same drivers in session order. A driver needs a valid fastest lap and a
+valid time for each sector among their accurate laps. Both charts are empty
+when accuracy flags, personal-best flags, or lap times are unavailable for
+the entire session.
+
 Practice, Qualifying, and Sprint Qualifying telemetry comparisons, track maps,
 and segment tables include every driver with a valid personal fastest lap,
 without a session-wide lap-time cutoff. Selection follows FastF1's default
