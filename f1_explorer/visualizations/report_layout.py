@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from html import escape
-from f1_explorer.sessions import session_definition, SessionCategory
-
-import re
+from html import escape, unescape
 from pathlib import Path
+import re
+from typing import TypeVar
+
+from f1_explorer.sessions import SessionCategory, session_definition
+
+
+_Card = TypeVar("_Card")
+_COMPOUND_BRANCHES = {name: branch for branch, name in enumerate(
+    ("soft", "medium", "hard", "intermediate", "wet"), start=1
+)}
+_RESERVED_PRACTICE_KEYS = {"speed distance", "throttle", "brake", "shift on track"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,39 +171,44 @@ def layout_for_session(session_name: str) -> tuple[str, tuple[LayoutSection, ...
     }[definition.category]
 
 
-
 def _plain_title(title: str) -> str:
     plain = re.sub(r"^\[[QPR]-\d+(?:\.\d+)?\]\s*", "", title).strip().lower()
     return re.split(r"\s+—\s+", plain, maxsplit=1)[0]
 
 
-def is_spec_output(session_name: str, relative_path: Path) -> bool:
-    """Allow only declared outputs, including the five P-07 compounds."""
-    selected = layout_for_session(session_name)
-    if selected is None:
-        return True
-    prefix, sections = selected
+def spec_output_key(prefix: str, sections: tuple[LayoutSection, ...], relative_path: Path) -> str | None:
+    """Identify the declared card from its path within the session output."""
+    if relative_path.suffix.lower() != ".png":
+        return None
     if relative_path.parent == Path("long_runs"):
-        return prefix == "P" and relative_path.stem.lower() in {
-            "soft", "medium", "hard", "intermediate", "wet",
-        }
-    if relative_path.parent == Path("__external__"):
-        return relative_path.name == "tyres.png"
+        if prefix == "P" and relative_path.stem.lower() in _COMPOUND_BRANCHES:
+            return "long run"
+        return None
+    if relative_path.parent == Path(".."):
+        return "weekend tyres" if relative_path.name == "tyres.png" else None
     if relative_path.parent != Path("."):
-        return False
+        return None
     key = relative_path.stem.lower().replace("_", " ")
     if key == "tyres":
-        return prefix == "R"
-    if prefix == "P" and key in {"speed distance", "throttle", "brake", "shift on track"}:
-        return False  # P-14/15/16/18 are replaced by the integrated tabs.
-    return any(key == item.key for section in sections for item in section.items)
+        return "session tyres" if prefix == "R" else None
+    # These layout keys are supplied only by the special paths above.
+    if key in {"long run", "weekend tyres", "session tyres"}:
+        return None
+    if prefix == "P" and key in _RESERVED_PRACTICE_KEYS:
+        return None
+    return key if any(key == item.key for section in sections for item in section.items) else None
+
+
+def is_spec_output(session_name: str, relative_path: Path) -> bool:
+    selected = layout_for_session(session_name)
+    return selected is None or spec_output_key(*selected, relative_path) is not None
 
 
 def _card_key(card: str) -> tuple[str, str]:
     article = re.search(r'<article\b[^>]*id="([^"]+)"', card, re.S)
     anchor = article[1].lower() if article else ""
     heading = re.search(r"<h3>(.*?)</h3>", card, re.S)
-    title = re.sub(r"<[^>]+>", "", heading[1]).strip() if heading else ""
+    title = unescape(re.sub(r"<[^>]+>", "", heading[1])).strip() if heading else ""
     plain = _plain_title(title)
     display_title = re.sub(r"^\[[QPR]-\d+(?:\.\d+)?\]\s*", "", title).strip()
     if " — " in display_title:
@@ -225,6 +239,69 @@ def _resolve_item_key(key: str, sections: tuple[LayoutSection, ...]) -> str:
     return key
 
 
+def render_spec_sections(
+    prefix: str,
+    sections: tuple[LayoutSection, ...],
+    groups: dict[str, list[tuple[_Card, str]]],
+    render_card: Callable[[_Card, str, str], str],
+) -> tuple[str, str]:
+    """Render navigation and cards in specification order, including fixed gaps."""
+    nav = ['<a href="#summary">概要</a>']
+    rendered_sections: list[str] = []
+    item_number = 0
+    for section in sections:
+        section_content: list[str] = []
+        links: list[str] = []
+        for item in section.items:
+            item_number += 1
+            entries = groups.get(item.key, [])
+            if prefix == "P" and item.key in _RESERVED_PRACTICE_KEYS:
+                continue
+            if item.key == "long run":
+                entries = sorted(entries, key=lambda entry: _COMPOUND_BRANCHES.get(entry[1].lower(), 99))
+            for branch_index, (card, raw_title) in enumerate(entries):
+                compound_branch = item.key == "long run" and raw_title.lower() in _COMPOUND_BRANCHES
+                branch_number = _COMPOUND_BRANCHES[raw_title.lower()] if compound_branch else branch_index + 1
+                number = f"{item_number:02d}" + (
+                    f".{branch_number}" if compound_branch or len(entries) > 1 else ""
+                )
+                suffix = ""
+                if compound_branch:
+                    suffix = f" — {raw_title.title()}"
+                elif len(entries) > 1:
+                    suffix = f" — {raw_title}" if raw_title and raw_title != item.key else ""
+                heading = f"[{prefix}-{number}] {item.title}{suffix}"
+                anchor = f"{prefix.lower()}-{number.replace('.', '-')}"
+                section_content.append(render_card(card, heading, anchor))
+                links.append(f'<a href="#{anchor}">{escape(heading)}</a>')
+        if section_content:
+            nav.append(f'<a href="#{section.anchor}">{escape(section.title)}</a>')
+            rendered_sections.append(
+                f'<section class="report-section" id="{section.anchor}"><h2>{escape(section.title)}</h2>'
+                '<details class="figure-index"><summary>グラフ一覧</summary><ul>'
+                + ''.join(f'<li>{link}</li>' for link in links)
+                + '</ul></details>' + ''.join(section_content) + '</section>'
+            )
+
+    return "".join(nav), "".join(rendered_sections)
+
+
+def card_heading_html(heading: str, spec_anchor: str | None = None) -> str:
+    title = f"<h3>{escape(heading)}</h3>"
+    if spec_anchor is None:
+        return title
+    return f'<span id="{spec_anchor}" style="display:block;scroll-margin-top:7rem"></span>{title}'
+
+
+def _renumber_legacy_card(card: str, heading: str, anchor: str) -> str:
+    card = re.sub(r'<span id="[qpr]-\d+(?:-\d+)?"[^>]*></span>', '', card, flags=re.I)
+    return re.sub(
+        r"<h3>.*?</h3>",
+        lambda _: card_heading_html(heading, anchor),
+        card, count=1, flags=re.S,
+    )
+
+
 def organize_session_report_html(html: str, session_name: str) -> str:
     """Reorder a report and rebuild its navigation for the session type."""
     selected = layout_for_session(session_name)
@@ -241,56 +318,6 @@ def organize_session_report_html(html: str, session_name: str) -> str:
         key = _resolve_item_key(key, sections)
         groups.setdefault(key, []).append((card, raw_title))
 
-    nav = ['<a href="#summary">概要</a>']
-    rendered_sections: list[str] = []
-    item_number = 0
-    long_run_order = {name: index for index, name in enumerate(
-        ("soft", "medium", "hard", "intermediate", "wet"), start=1
-    )}
-    for section in sections:
-        section_content: list[str] = []
-        links: list[str] = []
-        for item in section.items:
-            item_number += 1
-            entries = groups.pop(item.key, [])
-            if prefix == "P" and item_number in {14, 15, 16, 18}:
-                continue
-            if item.key == "long run":
-                entries.sort(key=lambda entry: long_run_order.get(entry[1].lower(), 99))
-            for branch_index, (card, raw_title) in enumerate(entries):
-                compound_branch = item.key == "long run" and raw_title.lower() in long_run_order
-                branch_number = long_run_order.get(raw_title.lower(), branch_index + 1)
-                number = f"{item_number:02d}" + (
-                    f".{branch_number}" if compound_branch or len(entries) > 1 else ""
-                )
-                suffix = ""
-                if compound_branch:
-                    suffix = f" — {raw_title.title()}"
-                elif len(entries) > 1:
-                    suffix = f" — {raw_title}" if raw_title and raw_title != item.key else ""
-                heading = f"[{prefix}-{number}] {item.title}{suffix}"
-                anchor = f"{prefix.lower()}-{number.replace('.', '-') }"
-                card = re.sub(r'<span id="[qpr]-\d+(?:-\d+)?"[^>]*></span>', '', card, flags=re.I)
-                card = re.sub(
-                    r"<h3>.*?</h3>",
-                    f'<span id="{anchor}" style="display:block;scroll-margin-top:7rem"></span>'
-                    f'<h3>{escape(heading)}</h3>', card, count=1, flags=re.S,
-                )
-                section_content.append(card)
-                links.append(f'<a href="#{anchor}">{escape(heading)}</a>')
-        if section_content:
-            nav.append(f'<a href="#{section.anchor}">{escape(section.title)}</a>')
-            rendered_sections.append(
-                f'<section class="report-section" id="{section.anchor}"><h2>{escape(section.title)}</h2>'
-                '<details class="figure-index"><summary>グラフ一覧</summary><ul>'
-                + ''.join(f'<li>{link}</li>' for link in links)
-                + '</ul></details>' + ''.join(section_content) + '</section>'
-            )
-
-    html = html[:main.start(1)] + ''.join(rendered_sections) + html[main.end(1):]
-    def replace_navigation(match: re.Match[str]) -> str:
-        return '<nav>' + ''.join(nav) + '</nav>'
-
-    return re.sub(
-        r'<nav>.*?</nav>', replace_navigation, html, count=1, flags=re.S
-    )
+    nav, body = render_spec_sections(prefix, sections, groups, _renumber_legacy_card)
+    html = html[:main.start(1)] + body + html[main.end(1):]
+    return re.sub(r'<nav>.*?</nav>', lambda _: f'<nav>{nav}</nav>', html, count=1, flags=re.S)

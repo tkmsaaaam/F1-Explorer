@@ -123,6 +123,134 @@ class SessionReportTest(unittest.TestCase):
             self.assertEqual(re.findall(r'<h3>(.*?)</h3>', result), expected)
             self.assertEqual(organize_session_report_html(result, session_name), result)
 
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_sparse_report_links_match_registered_paths(self, _runtime):
+        cases = (
+            ("Practice 1", [
+                ("p-07-3", "long_runs/HARD.png"), ("p-07-5", "long_runs/WET.png"),
+                ("p-17", "speed_on_track.png"), ("p-27", "../tyres.png"),
+            ]),
+            ("Qualifying", [("q-04", "laptime_table.png"), ("q-22", "../tyres.png")]),
+            ("Race", [
+                ("r-07", "laptime_graph.png"), ("r-08", "laptime_table.png"),
+                ("r-12", "tyres.png"), ("r-13", "../tyres.png"),
+            ]),
+        )
+        for session_name, expected in cases:
+            with self.subTest(session=session_name), TemporaryDirectory() as temporary:
+                output = Path(temporary) / "2026" / "1_GP" / session_name
+                event = SimpleNamespace(year=2026, RoundNumber=1)
+                report = SessionReport(SimpleNamespace(name=session_name, event=event), output)
+                for _, relative in reversed(expected):
+                    path = report.png_output_path(output / relative)
+                    report.register_plotly(go.Figure(go.Scatter(name=relative)), path)
+                if session_name == "Practice 1":
+                    for stem in ("speed_distance", "throttle", "brake", "shift_on_track"):
+                        report.register_plotly(go.Figure(), output / f"{stem}.png")
+
+                html = report.write(scan_existing=False).read_text()
+                cards = re.findall(r'<article\b.*?</article>', html, re.S)
+                self.assertEqual(len(cards), len(expected))
+                for card, (anchor, relative) in zip(cards, expected):
+                    self.assertIn(f'id="{anchor}"', card)
+                    heading = re.search(r'<h3>(.*?)</h3>', card)[1]
+                    self.assertIn(f'<a href="#{anchor}">{heading}</a>', html)
+                    figure = json.loads(re.search(r'<script[^>]*>(.*?)</script>', card, re.S)[1])
+                    self.assertEqual(figure["data"][0]["name"], relative)
+
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_unknown_session_keeps_generic_sections_and_unlisted_figures(self, _runtime):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            report = SessionReport(SimpleNamespace(name="Testing"), root)
+            report.register_plotly(go.Figure(), root / "custom_chart.png")
+            html = report.write(scan_existing=False).read_text()
+            self.assertIn('<a href="#static-graphs">Static Graphs</a>', html)
+            self.assertIn('<h3>Custom Chart</h3>', html)
+
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="// runtime")
+    def test_template_markers_in_event_and_trace_are_literal(self, _runtime):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            event = SimpleNamespace(EventName="GP @@BODY@@")
+            report = SessionReport(SimpleNamespace(name="Race", event=event), root)
+            report.register_plotly(go.Figure(go.Scatter(name="@@PLOTLY_JS@@")), root / "position.png")
+            html = report.write().read_text()
+            self.assertIn("<h1>F1 Explorer — GP @@BODY@@ / Race</h1>", html)
+            self.assertEqual(html.count('<article class="figure-card"'), 1)
+            self.assertIn('"name":"@@PLOTLY_JS@@"', html)
+
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_special_layout_keys_do_not_admit_unrelated_pngs(self, _runtime):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in ("long_run", "weekend_tyres", "session_tyres"):
+                (root / f"{name}.png").write_bytes(b"obsolete")
+            for session in ("Practice 1", "Qualifying", "Race"):
+                with self.subTest(session=session):
+                    report = SessionReport(SimpleNamespace(name=session), root)
+                    html = report.write().read_text()
+                    self.assertNotIn('<article class="figure-card"', html)
+
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_repeated_image_scans_preserve_card_anchor(self, _runtime):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "position.png").write_bytes(b"image")
+            report = SessionReport(SimpleNamespace(name="Race"), root)
+            for _ in range(2):
+                html = report.write().read_text()
+                self.assertIn('<article class="figure-card" id="race-position">', html)
+
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_weekend_tyres_only_come_from_the_current_event(self, _runtime):
+        with TemporaryDirectory() as temporary:
+            event = Path(temporary) / "current"
+            session = event / "Race"
+            report = SessionReport(SimpleNamespace(name="Race"), session)
+            for path in (event / "tyres.png", event.parent / "other" / "tyres.png",
+                         session / "__external__" / "tyres.png"):
+                report.register_plotly(go.Figure(go.Scatter(name=str(path))), path)
+            html = report.write(scan_existing=False).read_text()
+            self.assertEqual(html.count('id="r-13"'), 1)
+            figure = json.loads(re.search(r'<script type="application/json"[^>]*>(.*?)</script>', html, re.S)[1])
+            self.assertEqual(figure["data"][0]["name"], str(event / "tyres.png"))
+
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_generic_chart_anchors_handle_literal_numeric_suffixes(self, _runtime):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            report = SessionReport(SimpleNamespace(name="Testing"), root)
+            for name in ("a_b", "a-b", "a-b-2"):
+                report.register_plotly(go.Figure(go.Scatter(name=name)), root / f"{name}.png")
+            html = report.write(scan_existing=False).read_text()
+            sources = re.findall(r'data-plotly-source="([^"]+)"', html)
+            self.assertEqual(len(set(sources)), 3)
+            for source in sources:
+                self.assertEqual(html.count(f'id="{source}"'), 1)
+
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_compound_filename_alias_preserves_interactive_card(self, _runtime):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            report = SessionReport(SimpleNamespace(name="Practice 1"), root)
+            folder = root / "long_runs"
+            folder.mkdir()
+            report.register_plotly(go.Figure(), folder / "SOFT.png")
+            (folder / "soft.png").write_bytes(b"old image")
+            html = report.write().read_text()
+            self.assertEqual(html.count('id="p-07-1"'), 1)
+            self.assertIn('data-plotly-source=', html)
+
+    def test_legacy_map_branches_keep_unique_numbers_and_escaped_titles(self):
+        cards = ('<article id="telemetry-speed-on-track-1-a"><h3>A &amp; B</h3></article>'
+                 '<article id="telemetry-speed-on-track-2-b"><h3>Soft</h3></article>')
+        html = organize_qualifying_report_html(f'<nav></nav><main>{cards}</main>')
+        self.assertEqual(organize_qualifying_report_html(html), html)
+        self.assertIn(" — A &amp; B</h3>", html)
+        anchors = re.findall(r'<span id="([^"]+)"', html)
+        self.assertEqual(len(set(anchors)), 2)
+
     def test_qualifying_spec_numbers_preserve_content_and_are_idempotent(self) -> None:
         original = (
             '<nav>old navigation</nav><main>'

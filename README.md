@@ -203,6 +203,12 @@ camera button while viewing the report offline. Existing PNG files are retained,
 are excluded from the new success manifest. Visualization calls outside an
 active session report continue to save their images.
 
+When rebuilding a report from PNGs, the weekend tyre card uses the event
+directory's `tyres.png` (one level above the session). Sprint and Race use the
+session directory's `tyres.png` for the separate race tyre history. If a
+scanned PNG matches a chart already registered with interactive data, the
+report keeps the interactive chart.
+
 When adding a report figure that needs chart-specific behavior, set
 `layout.meta.f1ExplorerKind`. For example, the telemetry comparison figure
 defines its five tabs and sets `telemetryComparison` so the report skips the
