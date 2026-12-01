@@ -211,7 +211,7 @@ def _card_key(card: str) -> tuple[str, str]:
     title = unescape(re.sub(r"<[^>]+>", "", heading[1])).strip() if heading else ""
     plain = _plain_title(title)
     display_title = re.sub(r"^\[[QPR]-\d+(?:\.\d+)?\]\s*", "", title).strip()
-    if " — " in display_title:
+    if display_title != title and " — " in display_title:
         display_title = display_title.split(" — ", 1)[1]
     if "long-runs-long-runs-" in anchor:
         compound = anchor.split("long-runs-long-runs-", 1)[1].rsplit("-", 1)[0]

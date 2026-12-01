@@ -345,6 +345,10 @@ class SessionReport:
         if self.output_dir.is_dir():
             for path in sorted(self.output_dir.rglob("*.png")):
                 self.register_image(path)
+        if layout_for_session(str(getattr(self.session, "name", ""))) is not None:
+            self.register_image(self.output_dir.resolve().parent / "tyres.png")
+            for path in self.required_png_paths():
+                self.register_image(path)
         for path in extra_paths:
             self.register_image(path)
 

@@ -38,6 +38,20 @@ class SessionReportTest(unittest.TestCase):
                 report.scan_images()
                 self.assertEqual([], report._ordered_items())
 
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_png_rebuild_discovers_weekend_and_retained_race_images(self, _runtime):
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary) / "2026" / "1_GP" / "Race"
+            output.mkdir(parents=True)
+            event = SimpleNamespace(year=2026, RoundNumber=1)
+            report = SessionReport(SimpleNamespace(name="Race", event=event), output)
+            for path in (*report.required_png_paths(), output / "tyres.png", output.parent / "tyres.png"):
+                path.write_bytes(b"saved")
+            self.assertNotIn('<article ', report.write(scan_existing=False).read_text())
+            html = report.write().read_text()
+            self.assertEqual(re.findall(r'<span id="(r-[^"]+)"', html),
+                             ["r-07", "r-08", "r-12", "r-13"])
+
     def test_fresh_generation_does_not_reuse_stale_start_images(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -243,11 +257,11 @@ class SessionReportTest(unittest.TestCase):
             self.assertIn('data-plotly-source=', html)
 
     def test_legacy_map_branches_keep_unique_numbers_and_escaped_titles(self):
-        cards = ('<article id="telemetry-speed-on-track-1-a"><h3>A &amp; B</h3></article>'
+        cards = ('<article id="telemetry-speed-on-track-1-a"><h3>S1 — A &amp; B</h3></article>'
                  '<article id="telemetry-speed-on-track-2-b"><h3>Soft</h3></article>')
         html = organize_qualifying_report_html(f'<nav></nav><main>{cards}</main>')
         self.assertEqual(organize_qualifying_report_html(html), html)
-        self.assertIn(" — A &amp; B</h3>", html)
+        self.assertIn(" — S1 — A &amp; B</h3>", html)
         anchors = re.findall(r'<span id="([^"]+)"', html)
         self.assertEqual(len(set(anchors)), 2)
 
