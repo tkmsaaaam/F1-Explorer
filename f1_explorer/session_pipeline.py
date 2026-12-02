@@ -94,8 +94,8 @@ def run_session(
         except Exception:
             invalidate_success_manifest(report_dir)
             raise
-    session_input = session_input_fingerprint(session, include_messages=is_race)
     complete = session_is_finished(session)
+    session_input = session_input_fingerprint(session, include_messages=is_race) if complete else None
     separator_resolution = None
     if SESSION_TABLE[config.get_session()].uses_separators:
         # Load first: resolve_separators needs loaded laps, and the unsaved
@@ -144,8 +144,9 @@ def run_session(
                                    refresh=refresh_separators)
             except Exception as exception:
                 log.warning("automatic separators were not saved", error=str(exception))
-            fingerprint = build_fingerprint(entrypoint, entrypoint.resolve().parent, CONFIG_PATH)
         if complete and session_input is not None:
+            if separator_resolution is not None:
+                fingerprint = build_fingerprint(entrypoint, entrypoint.resolve().parent, CONFIG_PATH)
             write_success_manifest(
                 report_dir,
                 fingerprint,

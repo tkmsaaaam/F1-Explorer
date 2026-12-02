@@ -18,7 +18,7 @@ from f1_explorer.config import Config
 from f1_explorer.visualizations.report import current_report
 from f1_explorer.visualizations import report as report_module
 from f1_explorer.visualizations import run_volume
-from f1_explorer.analysis_state import manifest_path
+from f1_explorer.analysis_state import manifest_path, session_is_finished
 
 
 SESSIONS = [
@@ -209,14 +209,30 @@ def test_loaded_input_change_regenerates_then_identical_input_skips(analysis):
     assert analysis.manifest.call_count == 2
 
 
-@pytest.mark.parametrize("unusable", ["unfinished", "hash-failure"])
-def test_unfinished_or_unhashable_input_writes_report_without_success_manifest(analysis, unusable):
-    if unusable == "unfinished":
-        session_pipeline.session_is_finished.return_value = False
+@pytest.mark.parametrize("force", [False, True], ids=["normal", "force"])
+@pytest.mark.parametrize("status", ["Ends", "Started", None, "Finished"],
+                         ids=["ends", "started", "unknown", "finished-hash-failure"])
+def test_unfinished_or_unhashable_input_writes_report_without_success_manifest(analysis, force, status):
+    analysis.session.session_status = pd.DataFrame({"Status": [status]})
+    session_pipeline.session_is_finished.side_effect = session_is_finished
+    session_pipeline.session_input_fingerprint.return_value = None
+    if analysis.category != "race":
+        session_pipeline.resolve_separators.return_value.pending_save = True
+
+    assert analysis.module.main(force=force) == 0
+
+    if status == "Finished":
+        session_pipeline.session_input_fingerprint.assert_called_once_with(
+            analysis.session, include_messages=analysis.category == "race")
     else:
-        session_pipeline.session_input_fingerprint.return_value = None
-    assert analysis.module.main() == 0
-    assert analysis.report.write.call_count == 1
+        session_pipeline.session_input_fingerprint.assert_not_called()
+    assert session_pipeline.build_fingerprint.call_count == 1
+    if analysis.category != "race":
+        session_pipeline.persist_resolution.assert_called_once_with(
+            session_pipeline.resolve_separators.return_value, Path("config.json"),
+            analysis.session, refresh=False)
+    analysis.report.write.assert_called_once_with(scan_existing=False)
+    assert not manifest_path(analysis.report_dir).exists()
     analysis.manifest.assert_not_called()
 
 
@@ -443,7 +459,14 @@ def test_separator_resolution_persistence_and_post_save_fingerprint(analysis, mo
     resolution = session_pipeline.resolve_separators.return_value
     resolution.pending_save = mode == "pending"
     before, after = object(), object()
-    session_pipeline.build_fingerprint.side_effect = [before, after]
+
+    def fingerprint(*args):
+        if not session_pipeline.persist_resolution.called:
+            return before
+        analysis.report.write.assert_called_once_with(scan_existing=False)
+        return after
+
+    session_pipeline.build_fingerprint.side_effect = fingerprint
     if mode == "pending":
         session_pipeline.should_skip.return_value = True
     if mode == "save-failure":
