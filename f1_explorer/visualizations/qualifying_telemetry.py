@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Mapping
 
 from f1_explorer.visualizations.style import resolve_team_color, plotly_driver_dash
 from f1_explorer.circuit import circuit_info_or_none
@@ -13,7 +13,7 @@ import plotly.graph_objects as go
 
 from f1_explorer.visualizations.lap_selection import fastest_laps_by_driver
 from f1_explorer.visualizations.short_runs import _gear_colorscale
-from f1_explorer.telemetry import lap_telemetry_without_driver_ahead
+from f1_explorer.telemetry import lap_car_data_with_distance, lap_telemetry_without_driver_ahead
 
 
 # Tab definitions for make_telemetry_comparison:
@@ -69,17 +69,20 @@ def _distance_time(data: Any) -> tuple[np.ndarray, np.ndarray] | None:
     return distance, times
 
 
-def make_telemetry_comparison(session: Any) -> go.Figure:
-    """Build one five-tab telemetry chart for short-session reports."""
+def make_telemetry_comparison(
+        session: Any, *, car_data_by_driver: Mapping[str, Telemetry] | None = None,
+) -> go.Figure:
+    """Build one five-tab telemetry chart for short-session reports.
+
+    Reuse raw samples from the segment tables and read drivers whose samples
+    are missing from the supplied mapping.
+    """
     laps = fastest_laps_by_driver(session)
 
-    # Scope reuse to this figure: car data and merged position telemetry differ.
     car_data: dict[str, Telemetry | None] = {}
-    for number, driver_lap in laps.items():
-        try:
-            car_data[number] = driver_lap.get_car_data().add_distance()
-        except (AttributeError, KeyError, TypeError, ValueError):
-            car_data[number] = None
+    for number, lap in laps.items():
+        data = car_data_by_driver.get(number) if car_data_by_driver is not None else None
+        car_data[number] = data if data is not None else lap_car_data_with_distance(lap)
     time_data = {number: _distance_time(data) for number, data in car_data.items()}
     time_data = {number: value for number, value in time_data.items() if value is not None}
     reference_number = next(iter(laps), None)

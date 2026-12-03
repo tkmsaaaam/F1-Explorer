@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from f1_explorer.visualizations import segment_analysis
+from f1_explorer.visualizations.qualifying_telemetry import make_telemetry_comparison
 from f1_explorer.visualizations.segment_metrics import (
     interpolate_boundary_times,
     rank_segment_durations,
@@ -19,6 +20,11 @@ def _session(*, no_reference=False):
         # Ordered raw observations include exact matches and out-of-range boundaries.
         'Distance': [0.0, 50.0, 100.0, 150.0],
         'Time': pd.to_timedelta([0, 1, 2, 3], unit='s'),
+        # The five-tab figure reads the same samples for speed and pedals.
+        'Speed': [100.0, 110.0, 120.0, 130.0],
+        'Throttle': [90.0, 95.0, 100.0, 80.0],
+        'Brake': [False, False, True, False],
+        'nGear': [4, 5, 6, 6],
     })
     empty = samples.iloc[0:0].copy()
     laps = {}
@@ -26,6 +32,7 @@ def _session(*, no_reference=False):
         lap = MagicMock()
         lap.empty = False
         lap.DriverNumber = number
+        lap.Driver = f'D{number}'
         lap.LapTime = pd.Timedelta({'1': 90, '2': 100, '3': 180}[number], unit='s')
         lap.get_car_data.return_value.add_distance.return_value = data
         laps[number] = lap
@@ -40,7 +47,7 @@ def _session(*, no_reference=False):
     session.laps.pick_quicklaps.side_effect = AssertionError('No session-wide cutoff for segment tables')
     session.laps.pick_fastest.return_value = None if no_reference else laps['1']
     session.get_circuit_info.return_value.corners = pd.DataFrame({
-        'Distance': [50.0, 100.0], 'Number': [1, 2],
+        'Distance': [50.0, 100.0], 'Number': [1, 2], 'Letter': ['', ''],
     })
     session.get_driver.side_effect = lambda number: MagicMock(Abbreviation=f'D{number}')
     return session, laps
@@ -84,6 +91,36 @@ def test_shared_samples_match_standalone_tables_and_reduce_reads(no_reference):
     assert duration[5] == [None, None, None]
     ranks = shared[1][1]['data'][0]['cells']['values']
     assert ranks[2] == ranks[3] == [1, 1, None]
+
+
+def test_one_car_read_serves_tables_and_five_tabs():
+    session, laps = _session()
+    baseline_tables = _tables(session, color_by_corner_speed=True)
+    baseline_tabs = json.loads(make_telemetry_comparison(session).to_json())
+    baseline_calls = {number: laps[number].get_car_data.call_count for number in ('1', '2', '3')}
+    # Two tables, the corner colors, and the five-tab figure read independently.
+    assert baseline_calls == {'1': 5, '2': 3, '3': 3}
+    for lap in laps.values():
+        if lap is not None:
+            lap.get_car_data.reset_mock()
+
+    shared = segment_analysis.prepare_segment_car_data(session)
+    originals = {number: data.copy(deep=True) for number, data in shared.items()}
+    shared_tables = _tables(session, color_by_corner_speed=True, car_data_by_driver=shared)
+    shared_tabs = json.loads(make_telemetry_comparison(
+        session, car_data_by_driver=shared).to_json())
+
+    assert shared_tables == baseline_tables
+    assert shared_tabs == baseline_tabs
+    # Only the qualifying corner-color path reads the reference car twice.
+    assert {number: laps[number].get_car_data.call_count for number in ('1', '2', '3')} == {
+        '1': 3, '2': 1, '3': 1}
+    assert len(shared_tabs['data']) == 10
+    delta_visible = shared_tabs['layout']['updatemenus'][0]['buttons'][0]['args'][0]['visible']
+    assert [trace['name'] for trace, visible in zip(shared_tabs['data'], delta_visible) if visible] == [
+        'D1', 'D2']
+    for number, original in originals.items():
+        pd.testing.assert_frame_equal(shared[number], original)
 
 
 def test_empty_mapping_does_not_fetch_missing_drivers():

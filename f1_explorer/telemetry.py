@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from fastf1.core import Lap, Telemetry
 import numpy as np
 import pandas as pd
 
@@ -12,6 +13,14 @@ from f1_explorer.scalars import call_dynamic
 from opentelemetry import trace
 
 tracer = trace.get_tracer(__name__)
+
+
+def lap_car_data_with_distance(lap: Lap) -> Telemetry | None:
+    """Read raw lap car samples with distance, preserving their sample grid."""
+    try:
+        return lap.get_car_data().add_distance()
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
 
 
 def _record_row_count(telemetry: Any) -> None:

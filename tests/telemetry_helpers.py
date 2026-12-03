@@ -39,6 +39,6 @@ def make_session():
     return session, laps, frames
 
 
-def build(session):
+def build(session, *, car_data_by_driver=None):
     with patch("fastf1.plotting.get_team_color", return_value="gray"):
-        return make_telemetry_comparison(session)
+        return make_telemetry_comparison(session, car_data_by_driver=car_data_by_driver)

@@ -7,15 +7,16 @@ import pandas as pd
 import pytest
 
 from f1_explorer.visualizations.qualifying_telemetry import TELEMETRY_TABS
+from f1_explorer.visualizations.segment_analysis import prepare_segment_car_data
 
-from telemetry_helpers import build
-from telemetry_helpers import make_session
+from telemetry_helpers import build, make_session
 
 
-def test_reuses_car_data_preserving_values_and_input():
+@pytest.mark.parametrize("car_data_by_driver", [None, {}], ids=["standalone", "empty-mapping"])
+def test_reuses_car_data_preserving_values_and_input(car_data_by_driver):
     session, laps, frames = make_session()
     originals = [frame.copy(deep=True) for frame in frames]
-    figure = build(session)
+    figure = build(session, car_data_by_driver=car_data_by_driver)
     assert len(figure.data) == 10
     np.testing.assert_allclose(figure.data[0].x, [0, 5, 10, 15])
     np.testing.assert_allclose(figure.data[0].y, [0, 0, 0, 0])
@@ -31,8 +32,36 @@ def test_reuses_car_data_preserving_values_and_input():
         lap.get_car_data.assert_called_once_with()
         lap.get_car_data.return_value.add_distance.assert_called_once_with()
         pd.testing.assert_frame_equal(frame, original)
-    build(session)
+    build(session, car_data_by_driver=car_data_by_driver)
+    assert not car_data_by_driver
     assert all(lap.get_car_data.call_count == 2 for lap in laps)
+
+
+def test_failed_segment_read_is_retried_by_the_five_tabs():
+    session, laps, _ = make_session()
+    samples = laps[1].get_car_data.return_value
+    laps[1].get_car_data.side_effect = [ValueError("unavailable"), samples]
+
+    shared = prepare_segment_car_data(session)
+    assert "1" in shared and "2" not in shared
+    figure = build(session, car_data_by_driver=shared)
+
+    assert [trace.name for trace in tab_traces(figure, 1)] == ["D1", "D2"]
+    assert laps[0].get_car_data.call_count == 1
+    assert laps[1].get_car_data.call_count == 2
+
+
+def test_persistent_segment_failure_still_leaves_reference_missing():
+    session, laps, _ = make_session()
+    laps[0].get_car_data.side_effect = ValueError("unavailable")
+
+    shared = prepare_segment_car_data(session)
+    figure = build(session, car_data_by_driver=shared)
+
+    assert tab_traces(figure, 0) == []
+    for tab_index in range(1, 5):
+        assert [trace.name for trace in tab_traces(figure, tab_index)] == ["D2"]
+    assert laps[0].get_car_data.call_count == 2
 
 
 @pytest.mark.parametrize("missing", ["Time", "Speed", "Throttle", "Brake", "nGear"])

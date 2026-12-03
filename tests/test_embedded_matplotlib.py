@@ -89,9 +89,25 @@ class EmbeddedMatplotlibTest(unittest.TestCase):
                 self.assertIsNotNone(figure_json)
                 assert figure_json is not None
                 data = json.loads(figure_json)
-                self.assertEqual(len(data["layout"]["shapes"]), 3)
-                self.assertEqual([text["text"] for text in data["layout"]["annotations"]], ["1 N", "2", "5 U"])
-                self.assertEqual(data["layout"]["yaxis"]["ticktext"], ["1"])
+                layout = data["layout"]
+                shapes = layout["shapes"]
+                self.assertEqual(
+                    [(shape["x0"], shape["x1"], shape["y0"], shape["y1"]) for shape in shapes],
+                    [(0.5, 1.5, -0.39, 0.39), (1.5, 2.5, -0.39, 0.39), (2.5, 3.5, -0.39, 0.39)],
+                )
+                self.assertEqual([shape["fillcolor"] for shape in shapes], ["rgba(255,0,0,1.0)"] * 3)
+                annotations = layout["annotations"]
+                self.assertEqual([text["text"] for text in annotations], ["1 N", "2", "5 U"])
+                self.assertEqual([(text["x"], text["y"]) for text in annotations], [(1, 0), (2, 0), (3, 0)])
+                self.assertEqual(layout["yaxis"]["ticktext"], ["1"])
+                self.assertEqual(layout["xaxis"]["range"], [0.5, 3.5])
+                self.assertAlmostEqual(layout["yaxis"]["range"][0], 0.429)
+                self.assertAlmostEqual(layout["yaxis"]["range"][1], -0.429)
+                self.assertEqual(layout["legend"]["title"]["text"], "Compound")
+                legend_labels = {trace.get("name") for trace in data["data"]}
+                self.assertTrue({"SOFT", "Stint start / tyre change"}.issubset(legend_labels))
+                boundaries = [(trace["x"], trace["y"]) for trace in data["data"] if trace.get("mode") == "lines"]
+                self.assertEqual(boundaries, [([0.5, 0.5], [-0.39, 0.39]), ([2.5, 2.5], [-0.39, 0.39])])
                 html = report.write(scan_existing=False).read_text()
                 self.assertTrue('data-plotly-source=' in html)
                 self.assertFalse('<img class="zoomable-image"' in html)

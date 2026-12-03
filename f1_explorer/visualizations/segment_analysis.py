@@ -23,7 +23,7 @@ from f1_explorer.visualizations.segment_metrics import (
 )
 from f1_explorer.visualizations.lap_selection import fastest_laps_by_driver
 from f1_explorer.separator_estimator import SeparatorBoundary, coerce_separator_boundary
-from f1_explorer.telemetry import lap_telemetry_without_driver_ahead
+from f1_explorer.telemetry import lap_car_data_with_distance, lap_telemetry_without_driver_ahead
 
 tracer = trace.get_tracer(__name__)
 
@@ -91,17 +91,16 @@ def _table_fill_colors(column_count: int, row_colors: list[str]) -> list[list[st
 
 @tracer.start_as_current_span("segment_table.prepare_car_data")
 def prepare_segment_car_data(session: Session) -> dict[str, Telemetry]:
-    """Read each driver's fastest-lap car samples once for both segment tables.
+    """Read each driver's fastest-lap car samples for reuse by report figures.
 
     Preserve sample order, duplicate distances, and missing values. These are
     raw car samples with distance added, rather than merged position telemetry.
     """
     samples: dict[str, Telemetry] = {}
     for driver_number, lap in fastest_laps_by_driver(session).items():
-        try:
-            samples[driver_number] = lap.get_car_data().add_distance()
-        except (AttributeError, KeyError, TypeError, ValueError):
-            continue
+        data = lap_car_data_with_distance(lap)
+        if data is not None:
+            samples[driver_number] = data
     return samples
 
 

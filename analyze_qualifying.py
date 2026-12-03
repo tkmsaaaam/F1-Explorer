@@ -60,6 +60,7 @@ def _figures(session, config, log, output_dir) -> tuple[Path, ...]:
     base_path = str(output_dir)
     circuit = _circuit_info_or_none(session, log)
     fastest = session.laps.pick_fastest()
+    segment_car_data = None
     if circuit is not None and fastest is not None:
         fastest_telemetry = lap_telemetry_without_driver_ahead(fastest, add_distance=True)
         last_distance = _fastest_distance_or_none(fastest_telemetry, log)
@@ -98,7 +99,7 @@ def _figures(session, config, log, output_dir) -> tuple[Path, ...]:
     short_runs.plot_speed_and_laptime(session, log)
     short_runs.plot_tyre_age_and_laptime(session, log)
     save_plotly(
-        make_qualifying_telemetry(session),
+        make_qualifying_telemetry(session, car_data_by_driver=segment_car_data),
         output_dir / "time_distance_delta.png",
         log,
         width=1920,

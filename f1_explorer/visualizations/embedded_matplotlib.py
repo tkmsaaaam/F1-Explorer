@@ -104,22 +104,27 @@ def embed_matplotlib(fig: Figure) -> go.Figure:
         else:
             raise ValueError(f"Unsupported session chart collection: {type(collection).__name__}")
 
+    # R-12 adds one shape and one annotation per lap cell. Figure.add_shape and
+    # add_annotation re-coerce the whole growing layout tuple on every call,
+    # so collect the values and assign both arrays to the layout once.
+    shapes: list[dict[str, object]] = []
     for patch in ax.patches:
         if not isinstance(patch, Rectangle):
             raise ValueError(f"Unsupported session chart patch: {type(patch).__name__}")
-        result.add_shape(
+        shapes.append(dict(
             type="rect", x0=patch.get_x(), x1=patch.get_x() + patch.get_width(),
             y0=patch.get_y(), y1=patch.get_y() + patch.get_height(),
             fillcolor=_color(patch.get_facecolor()),
             line=dict(color=_color(patch.get_edgecolor()), width=patch.get_linewidth()),
             layer="below",
-        )
+        ))
 
+    annotations: list[dict[str, object]] = []
     for text in ax.texts:
         x, y = text.xy if isinstance(text, Annotation) else text.get_position()
         anncoords = text.anncoords if isinstance(text, Annotation) else None
         offset_points = isinstance(anncoords, str) and anncoords == "offset points"
-        result.add_annotation(
+        annotations.append(dict(
             x=x_values([x])[0], y=y, text=text.get_text(), showarrow=False,
             font=dict(size=text.get_fontsize(), color=_color(text.get_color()),
                       weight=700 if text.get_fontweight() == "bold" else 400),
@@ -127,7 +132,7 @@ def embed_matplotlib(fig: Figure) -> go.Figure:
             yanchor={"top": "top", "bottom": "bottom"}.get(text.get_va(), "middle"),
             xshift=text.get_position()[0] if offset_points else 0,
             yshift=text.get_position()[1] if offset_points else 0,
-        )
+        ))
 
     # Include explicitly supplied legend handles, e.g. tyre compounds and N/U.
     if legend is not None:
@@ -141,6 +146,7 @@ def embed_matplotlib(fig: Figure) -> go.Figure:
 
     result.update_layout(
         title=ax.get_title(), template="plotly_white",
+        shapes=shapes, annotations=annotations,
         legend=dict(title=dict(text=legend.get_title().get_text() if legend is not None else "")),
         xaxis=dict(title=ax.get_xlabel(), range=list(x_values(ax.get_xlim())),
                    visible=ax.axison, showgrid=any(line.get_visible() for line in ax.get_xgridlines())),

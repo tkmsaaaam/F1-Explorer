@@ -269,21 +269,60 @@ def test_missing_fastest_distance_skips_circuit_charts_and_writes_report(analysi
     module = analysis.module
     mini_segment = MagicMock()
     segment_tables = MagicMock()
+    prepare_samples = MagicMock()
     monkeypatch.setattr(module.segment_analysis, "plot_mini_segment_on_circuit", mini_segment)
     monkeypatch.setattr(module.segment_analysis, "compute_and_save_segment_tables_plotly", segment_tables)
+    monkeypatch.setattr(module.segment_analysis, "prepare_segment_car_data", prepare_samples)
     fastest = MagicMock()
     analysis.session.laps.pick_fastest.return_value = fastest
     module._circuit_info_or_none.return_value = SimpleNamespace(
         corners=pd.DataFrame({"Distance": [100.0]}),
     )
-    module.lap_telemetry_without_driver_ahead.return_value = telemetry
+    monkeypatch.setattr(module, "lap_telemetry_without_driver_ahead", MagicMock(return_value=telemetry))
 
     assert module.main() == 0
 
     mini_segment.assert_not_called()
     segment_tables.assert_not_called()
+    prepare_samples.assert_not_called()
     analysis.report.write.assert_called_once()
     analysis.log.warning.assert_any_call("Skipping circuit-dependent analysis without valid fastest-lap distances")
+
+
+@pytest.mark.parametrize("analysis", [
+    ("practice", "FP1", "Practice 1"),
+    ("qualifying", "Q", "Qualifying"),
+], indirect=True, ids=["FP", "Q"])
+@pytest.mark.parametrize("has_circuit", [True, False], ids=["with-circuit", "without-circuit"])
+def test_entrypoint_prepares_shared_car_data_only_for_segment_tables(analysis, has_circuit, monkeypatch):
+    module = analysis.module
+    shared = {'1': MagicMock()}
+    prepare = MagicMock(return_value=shared)
+    tables = MagicMock()
+    monkeypatch.setattr(module.segment_analysis, 'prepare_segment_car_data', prepare)
+    monkeypatch.setattr(module.segment_analysis, 'compute_and_save_segment_tables_plotly', tables)
+    monkeypatch.setattr(module.segment_analysis, 'plot_mini_segment_on_circuit', MagicMock())
+    analysis.session.laps.pick_fastest.return_value = MagicMock()
+    if has_circuit:
+        module._circuit_info_or_none.return_value = SimpleNamespace(
+            corners=pd.DataFrame({"Distance": [50.0], "Number": [1]}),
+        )
+    monkeypatch.setattr(module, 'lap_telemetry_without_driver_ahead', MagicMock(
+        return_value=pd.DataFrame({'Distance': [0., 100.]})))
+
+    assert module.main() == 0
+
+    telemetry = (module.make_telemetry_comparison if analysis.category == 'practice'
+                 else module.make_qualifying_telemetry)
+    if has_circuit:
+        prepare.assert_called_once_with(analysis.session)
+        assert tables.call_count == 2
+        assert all(call.kwargs['car_data_by_driver'] is shared for call in tables.call_args_list)
+        telemetry.assert_called_once_with(analysis.session, car_data_by_driver=shared)
+    else:
+        prepare.assert_not_called()
+        tables.assert_not_called()
+        telemetry.assert_called_once_with(analysis.session, car_data_by_driver=None)
 
 
 def test_success_returns_zero_after_report_and_manifest(analysis):
