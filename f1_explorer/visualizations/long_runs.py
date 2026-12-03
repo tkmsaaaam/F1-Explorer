@@ -1,7 +1,7 @@
 from dataclasses import asdict, dataclass, replace
 import math
 from pathlib import Path
-from collections.abc import Hashable
+from collections.abc import Hashable, Sequence
 from f1_explorer.scalars import as_float, as_int, as_seconds
 from typing import cast
 
@@ -293,12 +293,28 @@ def plot_by_tyre_age_and_tyre(
         criteria: LongRunCriteria | None = None,
 ):
     """Plot clean long-run phases by tyre age and compound."""
+    report = current_report()
     for compound in session.laps.Compound.unique():
+        selection = select_long_run_selection(None, session.laps, compound, criteria)
+        runs = selection.runs
+        output_path = resolve_output_dir(session, output_dir) / "long_runs" / f"{compound}.png"
+        if report is not None:
+            figure = _make_interactive_long_run_figure(session, compound, runs)
+            # Lap-scope decisions lead so the 採否一覧 can keep the
+            # per-lap and per-phase sections apart by order alone.
+            figure.update_layout(meta={
+                "f1ExplorerKind": "longRunSelection",
+                "longRunSelection": [
+                    asdict(d) for d in sorted(
+                        selection.decisions, key=lambda d: d.scope != "lap")
+                ],
+            })
+            report.register_plotly(figure, output_path)
+            continue
+
         fastf1.plotting.setup_mpl(mpl_timedelta_support=True, color_scheme='light')
         fig, ax = plt.subplots(figsize=(12.8, 7.2), dpi=150, layout='tight')
         try:
-            selection = select_long_run_selection(None, session.laps, compound, criteria)
-            runs = list(selection.runs)
             for run in runs:
                 team = run.driver.team_name
                 color = resolve_team_color(team, session, empty_color="white")
@@ -314,21 +330,7 @@ def plot_by_tyre_age_and_tyre(
             ax.set_xlabel("Tyre age [laps]")
             ax.set_ylabel("Lap Time [s]")
             ax.grid(True)
-            output_path = resolve_output_dir(session, output_dir) / "long_runs" / f"{compound}.png"
-            save_matplotlib(fig, output_path, log, report_interactive=True)
-            report = current_report()
-            if report is not None:
-                figure = _make_interactive_long_run_figure(session, compound, runs)
-                # Lap-scope decisions lead so the 採否一覧 can keep the
-                # per-lap and per-phase sections apart by order alone.
-                figure.update_layout(meta={
-                    "f1ExplorerKind": "longRunSelection",
-                    "longRunSelection": [
-                        asdict(d) for d in sorted(
-                            selection.decisions, key=lambda d: d.scope != "lap")
-                    ],
-                })
-                report.register_plotly(figure, output_path)
+            save_matplotlib(fig, output_path, log)
         finally:
             plt.close(fig)
 
@@ -336,9 +338,9 @@ def plot_by_tyre_age_and_tyre(
 def _make_interactive_long_run_figure(
         session: Session,
         compound: str,
-        runs: list[LongRun],
+        runs: Sequence[LongRun],
 ) -> go.Figure:
-    """Build an interactive long-run counterpart while retaining the PNG."""
+    """Build the interactive long-run chart for the report."""
     fig = go.Figure()
     ranks = driver_order(session)
     ordered_runs = sorted(

@@ -86,15 +86,13 @@ def save_matplotlib(
     fig: Figure,
     path: str | Path,
     log: LoggerLike,
-    *,
-    report_interactive: bool = False,
     **savefig_kwargs: Any,
 ) -> Path:
     """Embed chart data, retain requested PNGs, and close the source figure."""
     output_path = Path(path)
     report = current_report()
     try:
-        if report is not None and (report_interactive or not report.accepts_output(output_path)):
+        if report is not None and not report.accepts_output(output_path):
             return output_path
         if report is not None and not report.requires_png(output_path):
             from f1_explorer.visualizations.embedded_matplotlib import embed_matplotlib

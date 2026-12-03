@@ -417,6 +417,12 @@ def plot_laptime_by_lap_number(session: Session, log: structlog.stdlib.BoundLogg
     if minimum is None:
         log.info("Skipping plot_laptime_by_lap_number: no finite lap time")
         return
+    output_path = resolve_output_dir(session, output_dir) / "laptime_by_lap_number.png"
+    report = current_report()
+    if report is not None:
+        report.register_plotly(_make_interactive_laptime_by_lap_number(session), output_path)
+        return
+
     fig, ax = plt.subplots(figsize=(12.8, 7.2), dpi=150, layout='tight')
     try:
         grouped = session.laps.groupby(['DriverNumber'])
@@ -434,11 +440,7 @@ def plot_laptime_by_lap_number(session: Session, log: structlog.stdlib.BoundLogg
         ax.set_ylim(top=minimum, bottom=minimum * 1.25)
         ax.legend(fontsize='small')
         ax.grid(True)
-        output_path = resolve_output_dir(session, output_dir) / "laptime_by_lap_number.png"
-        save_matplotlib(fig, output_path, log, report_interactive=True)
-        report = current_report()
-        if report is not None:
-            report.register_plotly(_make_interactive_laptime_by_lap_number(session), output_path)
+        save_matplotlib(fig, output_path, log)
     finally:
         plt.close(fig)
 
@@ -465,7 +467,7 @@ def _interactive_race_laptime_range(session: Session) -> list[float] | None:
 
 
 def _make_interactive_laptime_by_lap_number(session: Session) -> go.Figure:
-    """Build an interactive counterpart to the legacy static lap-time plot."""
+    """Build the interactive lap-number chart for the report."""
     fig = go.Figure()
     ranks = driver_order(session)
     lap_context = _lap_start_context(session.laps)
@@ -554,6 +556,12 @@ def plot_laptime_by_timing(
     if minimum is None:
         log.info("Skipping plot_laptime_by_timing: no finite lap time")
         return
+    output_path = resolve_output_dir(session, output_dir) / "laptime_by_timing.png"
+    report = current_report()
+    if report is not None:
+        report.register_plotly(_make_interactive_laptime_by_timing(session, laps), output_path)
+        return
+
     fig, ax = plt.subplots(figsize=(12.8, 7.2), dpi=150, layout='tight')
     try:
         grouped = laps.groupby(['DriverNumber'])
@@ -580,20 +588,16 @@ def plot_laptime_by_timing(
                 show_label = False
         ax.set_ylim(top=minimum, bottom=minimum * 1.25)
         ax.xaxis.set_major_formatter(mdates.DateFormatter('%H:%M'))
-        output_path = resolve_output_dir(session, output_dir) / "laptime_by_timing.png"
         ax.legend(fontsize='small')
         ax.grid(True)
-        save_matplotlib(fig, output_path, log, report_interactive=True)
-        report = current_report()
-        if report is not None:
-            report.register_plotly(_make_interactive_laptime_by_timing(session, laps), output_path)
+        save_matplotlib(fig, output_path, log)
     finally:
         plt.close(fig)
 
 
 
 def _make_interactive_laptime_by_timing(session: Session, laps: pandas.DataFrame | None = None) -> go.Figure:
-    """Build an interactive time-axis counterpart to the static plot."""
+    """Build the interactive time-axis lap-time chart for the report."""
     if laps is None:
         laps = session.laps
     fig = go.Figure()

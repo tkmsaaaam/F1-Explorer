@@ -1,10 +1,15 @@
+import json
+import re
 import unittest
 import warnings
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pandas
 from fastf1.core import Laps
+from PIL import Image
 
 from f1_explorer.visualizations.domain.driver import Driver
 from f1_explorer.visualizations.domain.long_run import LongRun, LongRunPoint
@@ -15,6 +20,8 @@ from f1_explorer.visualizations.long_runs import (
     _make_interactive_long_run_figure,
     plot_by_tyre_age_and_tyre,
 )
+from f1_explorer.visualizations.output import save_matplotlib
+from f1_explorer.visualizations.report import SessionReport
 
 
 class LongRuns(unittest.TestCase):
@@ -327,18 +334,62 @@ class LongRuns(unittest.TestCase):
         })
         session = SimpleNamespace(event=SimpleNamespace(year=2026), laps=frame)
         with (
+            TemporaryDirectory() as temporary,
             patch("f1_explorer.visualizations.long_runs.fastf1.plotting.setup_mpl"),
             patch("fastf1.plotting.get_team_color", return_value="#123456"),
             patch("f1_explorer.visualizations.long_runs.driver_linestyle", return_value="solid"),
-            patch("f1_explorer.visualizations.long_runs.save_matplotlib") as save,
+            patch("f1_explorer.visualizations.long_runs.save_matplotlib", wraps=save_matplotlib) as save,
         ):
-            plot_by_tyre_age_and_tyre(session, MagicMock(), output_dir="plots")
+            plot_by_tyre_age_and_tyre(session, MagicMock(), output_dir=temporary)
+            with Image.open(Path(temporary) / "long_runs" / "SOFT.png") as image:
+                self.assertEqual("PNG", image.format)
+                image.verify()
         figure = save.call_args[0][0]
         lines = figure.axes[0].get_lines()
         self.assertEqual(1, len(lines))
         self.assertEqual([1.0, 2.0, 4.0], list(lines[0].get_xdata()))
         self.assertEqual([90.0, 90.2, 90.6], list(lines[0].get_ydata()))
         self.assertIn("displayed 3", lines[0].get_label())
+
+    def test_report_plots_long_runs_and_keeps_selection_details(self):
+        frame = pandas.DataFrame({
+            "DriverNumber": ["1"] * 5, "Driver": ["Max"] * 5, "Team": ["Red Bull"] * 5,
+            "Compound": ["SOFT"] * 5, "Stint": [1] * 5, "LapNumber": list(range(1, 6)),
+            "TyreLife": [1, 2, None, 4, 5],
+            "LapTime": pandas.to_timedelta([90, 90.2, 90.4, 90.6, 91], unit="s"),
+            "Deleted": [False] * 4 + [True],
+        })
+        session = SimpleNamespace(
+            name="Practice 1", event=SimpleNamespace(year=2026),
+            laps=Laps(frame), results=pandas.DataFrame(),
+        )
+        with (
+            TemporaryDirectory() as temporary,
+            SessionReport(session, temporary) as report,
+            patch("f1_explorer.visualizations.report._plotly_js", return_value=""),
+            patch("fastf1.plotting.get_team_color", return_value="#123456"),
+            patch("f1_explorer.visualizations.long_runs.plt.subplots",
+                  side_effect=AssertionError("Long-run report opened a Matplotlib figure")),
+        ):
+            plot_by_tyre_age_and_tyre(session, MagicMock(), output_dir=temporary)
+            html = report.write().read_text()
+            self.assertFalse((Path(temporary) / "long_runs" / "SOFT.png").exists())
+
+        payload, = re.findall(r'<script type="application/json" id="[^"]+">(.*?)</script>', html, re.S)
+        figure = json.loads(payload)
+        trace, = figure["data"]
+        self.assertEqual([1, 2, None, 4], trace["x"])
+        self.assertEqual([90.0, 90.2, None, 90.6], trace["y"])
+        self.assertEqual("#123456", trace["line"]["color"])
+        self.assertFalse(trace["connectgaps"])
+        self.assertIn("selected 4, displayed 3", trace["name"])
+        excluded, accepted = figure["layout"]["meta"]["longRunSelection"]
+        self.assertEqual(("lap", [5], False, ["deleted"]),
+                         (excluded["scope"], excluded["lap_numbers"],
+                          excluded["accepted"], excluded["reasons"]))
+        self.assertEqual(("phase", [1, 2, 3, 4], True),
+                         (accepted["scope"], accepted["lap_numbers"], accepted["accepted"]))
+        self.assertIn("ロングラン候補の採否一覧", html)
 
     def test_real_laps_survive_duplicate_missing_and_used_tyre_ages(self):
         frame = pandas.DataFrame({

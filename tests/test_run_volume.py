@@ -1,11 +1,15 @@
+import json
+import re
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pandas
 import pytest
 from fastf1.core import Laps
+from PIL import Image
 
 from f1_explorer.visualizations import run_volume
+from f1_explorer.visualizations.report import SessionReport
 from f1_explorer.visualizations.run_volume import (
     _laps_without_pit_laps,
     _make_interactive_laptime_by_lap_number,
@@ -378,6 +382,65 @@ def test_static_laptime_minimum_is_finite_and_preserves_fraction(plot_function, 
         close.assert_called_once_with(fig)
 
 
+_LAPTIME_PLOTS = [
+    (run_volume.plot_laptime_by_lap_number, "laptime_by_lap_number.png"),
+    (run_volume.plot_laptime_by_timing, "laptime_by_timing.png"),
+]
+_LAPTIME_TITLES = {
+    "laptime_by_lap_number.png": "Lap Time by Lap Number",
+    "laptime_by_timing.png": "Lap Time by Session Time",
+}
+
+
+def _laptime_session():
+    session = _race_session("Practice 1")
+    session.laps["Team"] = ""
+    session.event = SimpleNamespace(year=2026)
+    return session
+
+
+@pytest.mark.parametrize("plot_function,filename", _LAPTIME_PLOTS, ids=["lap_number", "timing"])
+@pytest.mark.parametrize("has_times", [True, False], ids=["timed", "missing"])
+def test_report_builds_only_interactive_laptime_with_valid_times(plot_function, filename, has_times, tmp_path):
+    session = _laptime_session()
+    if not has_times:
+        session.laps.loc[:, "LapTime"] = pandas.NaT
+    output_dir = tmp_path / "Practice 1"
+    report = SessionReport(session, output_dir)
+    with (
+        report,
+        patch.object(run_volume.plt, "subplots", side_effect=AssertionError("static figure built")),
+    ):
+        plot_function(session, MagicMock(), output_dir=output_dir)
+
+    with patch("f1_explorer.visualizations.report._plotly_js", return_value=""):
+        html = report.write().read_text(encoding="utf-8")
+    assert (f'<p class="source">{filename}</p>' in html) is has_times
+    payloads = re.findall(r'<script type="application/json" id="figure-data-[^"]+">(.*?)</script>', html, re.S)
+    assert len(payloads) == int(has_times)
+    assert not (output_dir / filename).exists()
+    if has_times:
+        figure = json.loads(payloads[0])
+        assert figure["layout"]["title"]["text"] == f"{_LAPTIME_TITLES[filename]} (interactive)"
+        trace, = figure["data"]
+        assert len(trace["x"]) == 5
+        assert list(trace["y"]) == [80, 90, 120, 85, 110]
+        if filename == "laptime_by_lap_number.png":
+            assert list(trace["x"]) == [1, 2, 3, 4, 5]
+
+
+@pytest.mark.parametrize("plot_function,filename", _LAPTIME_PLOTS, ids=["lap_number", "timing"])
+def test_standalone_laptime_saves_png(plot_function, filename, tmp_path):
+    session = _laptime_session()
+    output_dir = tmp_path / "Practice 1"
+
+    plot_function(session, MagicMock(), output_dir=output_dir)
+
+    with Image.open(output_dir / filename) as image:
+        assert image.format == "PNG"
+        image.verify()
+
+
 def test_timing_minimum_ignores_pit_lap_when_excluded():
     laps = _laps(["1"] * 3, [1, 2, 3])
     laps["LapTime"] = pandas.to_timedelta([78.5, 80.75, 81.5], unit="s")
@@ -427,8 +490,7 @@ def test_qualifying_table_and_timing_share_period_laps(name, prefix, periods_ava
         [f"{prefix}1 Lap", f"{prefix}3 Lap"] if periods_available else ["Qualifying Lap"]
     )
     assert [float(cell.split("<")[0]) for t in tables for cell in t.cells.values[1]] == expected
-    lines = static.call_args.args[0].axes[0].lines
-    assert [list(line.get_ydata()) for line in lines] == [expected[:-1], expected[-1:]]
+    static.assert_not_called()
     chart = report.return_value.register_plotly.call_args.args[0]
     assert list(chart.data[0].y) == [*expected[:-1], None, expected[-1]]
 

@@ -248,13 +248,13 @@ class VisualizationCommon(unittest.TestCase):
                     self.assertEqual(len(report._ordered_items()), 2)
                     self.assertEqual(report.image_paths(), (table_path.resolve(),))
 
-    def test_interactive_matplotlib_counterpart_is_closed_without_saving(self) -> None:
+    def test_non_spec_matplotlib_output_is_closed_without_saving(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             with SessionReport(SimpleNamespace(name="Practice 1"), root):
                 fig = Mock()
                 with patch("f1_explorer.visualizations.output.plt.close") as close:
-                    save_matplotlib(fig, root / "long_runs/SOFT.png", _Logger(), report_interactive=True)
+                    save_matplotlib(fig, root / "custom.png", _Logger())
                 fig.savefig.assert_not_called()
                 close.assert_called_once_with(fig)
 
