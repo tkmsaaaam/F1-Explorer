@@ -1,4 +1,4 @@
-"""Declarative ordering and numbering for static session reports."""
+"""Declarative ordering and numbering for session reports."""
 
 from __future__ import annotations
 
@@ -17,6 +17,11 @@ _COMPOUND_BRANCHES = {name: branch for branch, name in enumerate(
     ("soft", "medium", "hard", "intermediate", "wet"), start=1
 )}
 _RESERVED_PRACTICE_KEYS = {"speed distance", "throttle", "brake", "shift on track"}
+
+# Special slots whose source is a path convention rather than a plain PNG name.
+LONG_RUN_KEY = "long run"
+WEEKEND_TYRES_KEY = "weekend tyres"
+SESSION_TYRES_KEY = "session tyres"
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +74,7 @@ QUALIFYING_SECTIONS = (
         ("corners gaps to best", "コーナー間の基準ラップとのタイム差"),
     )),
     LayoutSection("tyres-weather", "6. タイヤ・気象", _items(
-        ("weekend tyres", "新品タイヤの投入履歴とセット数"),
+        (WEEKEND_TYRES_KEY, "新品タイヤの投入履歴とセット数"),
         ("air temp", "気温の推移"),
         ("rainfall", "降雨の有無の推移"),
         ("track temp", "路面温度の推移"),
@@ -90,7 +95,7 @@ PRACTICE_SECTIONS = (
         ("laptime by lap number", "ラップ番号別のラップタイム推移"),
     )),
     LayoutSection("long-run-analysis", "3. ロングラン分析", _items(
-        ("long run", "コンパウンド別のタイヤ使用周回数とラップタイム"),
+        (LONG_RUN_KEY, "コンパウンド別のタイヤ使用周回数とラップタイム"),
     )),
     LayoutSection("best-lap", "4. 自己最速ラップの特徴", _items(
         ("speed and laptime", "自己最速ラップの最高速度とラップタイム"),
@@ -118,7 +123,7 @@ PRACTICE_SECTIONS = (
         ("corners gaps to best", "コーナー間の基準ラップとのタイム差"),
     )),
     LayoutSection("tyres-weather", "7. タイヤ・気象", _items(
-        ("weekend tyres", "新品タイヤの投入履歴とセット数"),
+        (WEEKEND_TYRES_KEY, "新品タイヤの投入履歴とセット数"),
         ("air temp", "気温の推移"),
         ("rainfall", "降雨の有無の推移"),
         ("track temp", "路面温度の推移"),
@@ -148,8 +153,8 @@ RACE_SECTIONS = (
         ("speed until turn1", "スタートから第1コーナーまでの速度推移"),
     )),
     LayoutSection("tyres", "5. タイヤ", _items(
-        ("session tyres", "レース中のタイヤ使用履歴"),
-        ("weekend tyres", "週末全体の新品タイヤ投入履歴"),
+        (SESSION_TYRES_KEY, "レース中のタイヤ使用履歴"),
+        (WEEKEND_TYRES_KEY, "週末全体の新品タイヤ投入履歴"),
     )),
     LayoutSection("weather", "6. 気象", _items(
         ("air temp", "気温の推移"),
@@ -182,17 +187,17 @@ def spec_output_key(prefix: str, sections: tuple[LayoutSection, ...], relative_p
         return None
     if relative_path.parent == Path("long_runs"):
         if prefix == "P" and relative_path.stem.lower() in _COMPOUND_BRANCHES:
-            return "long run"
+            return LONG_RUN_KEY
         return None
     if relative_path.parent == Path(".."):
-        return "weekend tyres" if relative_path.name == "tyres.png" else None
+        return WEEKEND_TYRES_KEY if relative_path.name == "tyres.png" else None
     if relative_path.parent != Path("."):
         return None
     key = relative_path.stem.lower().replace("_", " ")
     if key == "tyres":
-        return "session tyres" if prefix == "R" else None
+        return SESSION_TYRES_KEY if prefix == "R" else None
     # These layout keys are supplied only by the special paths above.
-    if key in {"long run", "weekend tyres", "session tyres"}:
+    if key in {LONG_RUN_KEY, WEEKEND_TYRES_KEY, SESSION_TYRES_KEY}:
         return None
     if prefix == "P" and key in _RESERVED_PRACTICE_KEYS:
         return None
@@ -215,15 +220,15 @@ def _card_key(card: str) -> tuple[str, str]:
         display_title = display_title.split(" — ", 1)[1]
     if "long-runs-long-runs-" in anchor:
         compound = anchor.split("long-runs-long-runs-", 1)[1].rsplit("-", 1)[0]
-        return "long run", compound
+        return LONG_RUN_KEY, compound
     if re.search(r"telemetry-shift-on-track-\d+-", anchor):
         return "shift on track", display_title
     if re.search(r"telemetry-speed-on-track-\d+-", anchor):
         return "speed on track", display_title
     if plain == "tyres" and "external-tyres" in anchor:
-        return "weekend tyres", display_title
+        return WEEKEND_TYRES_KEY, display_title
     if plain == "tyres":
-        return "session tyres", display_title
+        return SESSION_TYRES_KEY, display_title
     return plain, display_title
 
 
@@ -257,10 +262,10 @@ def render_spec_sections(
             entries = groups.get(item.key, [])
             if prefix == "P" and item.key in _RESERVED_PRACTICE_KEYS:
                 continue
-            if item.key == "long run":
+            if item.key == LONG_RUN_KEY:
                 entries = sorted(entries, key=lambda entry: _COMPOUND_BRANCHES.get(entry[1].lower(), 99))
             for branch_index, (card, raw_title) in enumerate(entries):
-                compound_branch = item.key == "long run" and raw_title.lower() in _COMPOUND_BRANCHES
+                compound_branch = item.key == LONG_RUN_KEY and raw_title.lower() in _COMPOUND_BRANCHES
                 branch_number = _COMPOUND_BRANCHES[raw_title.lower()] if compound_branch else branch_index + 1
                 number = f"{item_number:02d}" + (
                     f".{branch_number}" if compound_branch or len(entries) > 1 else ""

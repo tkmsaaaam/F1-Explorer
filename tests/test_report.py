@@ -14,7 +14,7 @@ import plotly.graph_objects as go
 
 from f1_explorer.visualizations.domain.driver import Driver
 from f1_explorer.visualizations.domain.long_run import LongRunDecision
-from f1_explorer.visualizations.report import SessionReport, current_report
+from f1_explorer.visualizations.report import SessionReport, _render_template, current_report
 from f1_explorer.visualizations.qualifying_layout import QUALIFYING_SECTIONS, organize_qualifying_report_html
 from f1_explorer.visualizations.report_layout import PRACTICE_SECTIONS, RACE_SECTIONS, organize_session_report_html
 from unittest.mock import MagicMock, patch
@@ -229,6 +229,18 @@ class SessionReportTest(unittest.TestCase):
             self.assertEqual(html.count('id="r-13"'), 1)
             figure = json.loads(re.search(r'<script type="application/json"[^>]*>(.*?)</script>', html, re.S)[1])
             self.assertEqual(figure["data"][0]["name"], str(event / "tyres.png"))
+
+    def test_unknown_template_markers_stay_literal(self):
+        with TemporaryDirectory() as temporary:
+            template = Path(temporary) / "template.html"
+            template.write_text(
+                "<h1>@@EVENT_NAME@@ @@UNKNOWN_MARKER@@</h1><main>@@BODY@@</main>",
+                encoding="utf-8",
+            )
+            with patch("f1_explorer.visualizations.report._TEMPLATE_PATH", template):
+                html = _render_template(event_name="GP", body="body")
+
+        self.assertEqual(html, "<h1>GP @@UNKNOWN_MARKER@@</h1><main>body</main>")
 
     @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
     def test_generic_chart_anchors_handle_literal_numeric_suffixes(self, _runtime):

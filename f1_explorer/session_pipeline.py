@@ -138,14 +138,19 @@ def run_session(
         config.set_attribute_to_span()
         extra_outputs = figures(session, config, log, output_dir)
         report.write(scan_existing=False)
+        persisted = False
         if separator_resolution is not None:
             try:
                 persist_resolution(separator_resolution, CONFIG_PATH, session,
                                    refresh=refresh_separators)
+                persisted = separator_resolution.pending_save
             except Exception as exception:
                 log.warning("automatic separators were not saved", error=str(exception))
         if complete and session_input is not None:
-            if separator_resolution is not None:
+            if persisted:
+                # A successful save is the only thing that changes the
+                # configuration hash recorded by the manifest. Re-hashing the
+                # whole tree otherwise repeats work without changing the key.
                 fingerprint = build_fingerprint(entrypoint, entrypoint.resolve().parent, CONFIG_PATH)
             write_success_manifest(
                 report_dir,

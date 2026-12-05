@@ -149,6 +149,18 @@ class VisualizationCommon(unittest.TestCase):
         self.assertEqual(len(log.messages), 1)
 
 
+    def test_save_matplotlib_accepts_legacy_report_interactive_keyword(self) -> None:
+        fig = Mock()
+        log = _Logger()
+        with tempfile.TemporaryDirectory() as directory:
+            output_path = Path(directory) / "figure.png"
+            with patch("f1_explorer.visualizations.output.plt.close"):
+                result = save_matplotlib(fig, output_path, log, report_interactive=True)
+
+        # The old keyword is accepted but never forwarded to fig.savefig.
+        fig.savefig.assert_called_once_with(result, bbox_inches="tight")
+
+
     def test_save_matplotlib_closes_when_save_raises(self) -> None:
         fig = Mock()
         fig.savefig.side_effect = RuntimeError("save failed")

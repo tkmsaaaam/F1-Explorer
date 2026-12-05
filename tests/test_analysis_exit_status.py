@@ -459,9 +459,9 @@ def test_load_options_and_manifest_outputs_keep_session_contract(analysis):
     analysis.session.load.assert_called_once_with(**({} if is_race else {"messages": False}))
     session_pipeline.session_input_fingerprint.assert_called_once_with(
         analysis.session, include_messages=is_race)
-    # Race fingerprints once before load and never rebuilds; other
-    # categories fingerprint before the reuse check and again after persist.
-    assert session_pipeline.build_fingerprint.call_count == (1 if is_race else 2)
+    # Fingerprinting happens once; it is repeated only when a separator save
+    # actually changes the configuration (covered by the persistence test).
+    assert session_pipeline.build_fingerprint.call_count == 1
     args, kwargs = analysis.manifest.call_args
     assert args[2] == {
         "year": 2026, "round": 1, "session": analysis.session.name,
@@ -498,14 +498,7 @@ def test_separator_resolution_persistence_and_post_save_fingerprint(analysis, mo
     resolution = session_pipeline.resolve_separators.return_value
     resolution.pending_save = mode == "pending"
     before, after = object(), object()
-
-    def fingerprint(*args):
-        if not session_pipeline.persist_resolution.called:
-            return before
-        analysis.report.write.assert_called_once_with(scan_existing=False)
-        return after
-
-    session_pipeline.build_fingerprint.side_effect = fingerprint
+    session_pipeline.build_fingerprint.side_effect = [before, after]
     if mode == "pending":
         session_pipeline.should_skip.return_value = True
     if mode == "save-failure":
@@ -518,7 +511,11 @@ def test_separator_resolution_persistence_and_post_save_fingerprint(analysis, mo
         session_pipeline.should_skip.assert_not_called()
     else:
         assert session_pipeline.should_skip.call_args.kwargs["force"] is (mode in {"force", "refresh"})
-    assert analysis.manifest.call_args.args[1] is after
+    # Only a successful separator save changes the configuration hash; the
+    # other modes must reuse the fingerprint taken before the save attempt.
+    assert analysis.manifest.call_args.args[1] is (after if mode == "pending" else before)
+    assert session_pipeline.build_fingerprint.call_count == (2 if mode == "pending" else 1)
+    analysis.report.write.assert_called_once_with(scan_existing=False)
     if mode == "save-failure":
         analysis.log.warning.assert_any_call("automatic separators were not saved", error="read only")
 

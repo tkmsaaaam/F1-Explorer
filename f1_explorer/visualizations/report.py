@@ -21,6 +21,7 @@ from typing import Any, Iterable
 
 from f1_explorer.visualizations.long_run_report import selection_details
 from f1_explorer.visualizations.report_layout import (
+    LONG_RUN_KEY,
     card_heading_html,
     is_spec_output,
     layout_for_session,
@@ -136,7 +137,13 @@ _TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "templates" / "template.h
 
 def _render_template(**values: str) -> str:
     html = _TEMPLATE_PATH.read_text(encoding="utf-8")
-    return re.sub(r"@@([A-Z_]+)@@", lambda marker: values[marker[1].lower()], html)
+    # One pass keeps markers embedded in event names or figure JSON literal;
+    # unknown markers stay literal instead of failing report generation.
+    return re.sub(
+        r"@@([A-Z_]+)@@",
+        lambda marker: values.get(marker[1].lower(), marker[0]),
+        html,
+    )
 
 
 def _render_card(item: ReportItem, heading: str, spec_anchor: str | None = None) -> str:
@@ -283,7 +290,7 @@ class SessionReport:
         if figure_json is None and _is_interactive_telemetry_path(relative):
             return
         # Each declared slot holds one chart, even when a scan finds a filename alias.
-        if spec_key == "long run":
+        if spec_key == LONG_RUN_KEY:
             key = f"long_runs/{relative.stem.lower()}"
         else:
             key = spec_key or relative.as_posix()

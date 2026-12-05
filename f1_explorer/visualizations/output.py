@@ -86,9 +86,16 @@ def save_matplotlib(
     fig: Figure,
     path: str | Path,
     log: LoggerLike,
+    *,
+    report_interactive: bool = False,
     **savefig_kwargs: Any,
 ) -> Path:
-    """Embed chart data, retain requested PNGs, and close the source figure."""
+    """Embed chart data, retain requested PNGs, and close the source figure.
+
+    ``report_interactive`` is kept as an ignored keyword for callers written
+    against the old signature. Interactive figures are now registered directly
+    by the plotting helpers instead of being forced through this function.
+    """
     output_path = Path(path)
     report = current_report()
     try:
