@@ -195,7 +195,6 @@ def test_backward_progress_only_omits_delta(invalid_driver, distances, seconds):
     original = frame.copy(deep=True)
     figure = build(session)
     deltas = tab_traces(figure, 0)
-    # An invalid reference never falls back to a slower driver's telemetry.
     assert [trace.name for trace in deltas] == ([] if invalid_driver == 0 else ["D1"])
     for tab_index in range(1, 5):
         assert [trace.name for trace in tab_traces(figure, tab_index)] == ["D1", "D2"]
@@ -255,7 +254,7 @@ def test_missing_reference_time_does_not_change_reference_driver():
 
 def test_no_delta_series_falls_back_to_first_available_tab():
     session, laps, _ = make_session()
-    replace_car_data(laps[0], [100., 50., 0.], [0., 5., 10.])  # Backward reference.
+    replace_car_data(laps[0], [100., 50., 0.], [0., 5., 10.])
     replace_car_data(laps[1], [0., 100.], [0., 20.])
     figure = build(session)
     assert figure.layout.title.text == "速度"
@@ -387,7 +386,7 @@ def test_every_tab_completely_defines_axis_state(missing):
         if missing:
             if "range" in axis:
                 assert update["yaxis.range"] == axis["range"]
-            elif has_ticks:  # Gear: the fallback maximum spreads the integer ticks.
+            elif has_ticks:
                 assert update["yaxis.range"] == [-0.5, int(axis["fallback"]) + 0.5]
             else:
                 assert update["yaxis.range"] == axis["empty"]

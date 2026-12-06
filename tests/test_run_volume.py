@@ -121,42 +121,28 @@ def test_initial_pit_out_is_not_a_stop_and_later_stop_is_preserved():
     assert list(table.cells.values[-1]) == ["1<br>25.000<br>25.000<br>25.000"]
 
 
-def test_qualifying_laptime_table_has_one_section_per_qualifying_period():
+@pytest.mark.parametrize(("name", "prefix"), [("Qualifying", "Q"), ("Sprint Qualifying", "SQ")])
+def test_qualifying_laptime_table_has_one_section_per_qualifying_period(name, prefix):
     q1 = _laps(["1", "16"], [1, 1])
     q2 = _laps(["1", "16"], [2, 2])
     q3 = _laps(["1"], [3])
     abbreviations = {"1": "VER", "16": "LEC"}
     session = SimpleNamespace(
-        name="Qualifying",
+        name=name,
         drivers=["1", "16"],
         laps=q1,
         get_driver=lambda driver: SimpleNamespace(Abbreviation=abbreviations[str(driver)]),
     )
 
+    labels = [f"{prefix}{number}" for number in range(1, 4)]
     with patch("f1_explorer.visualizations.run_volume.save_plotly") as save:
-        plot_laptime(session, MagicMock(), periods=[("Q1", q1), ("Q2", q2), ("Q3", q3)],
+        plot_laptime(session, MagicMock(), periods=list(zip(labels, (q1, q2, q3))),
                      exclude_pit_laps=True, output_dir="test-output")
 
     figure = save.call_args.args[0]
     assert len(figure.data) == 3
-    assert [trace.header.values[0] for trace in figure.data] == ["Q1 Lap", "Q2 Lap", "Q3 Lap"]
-    assert list(figure.data[2].header.values) == ["Q3 Lap", "VER"]
-
-
-def test_sprint_qualifying_uses_sq_section_labels():
-    q1 = _laps(["1"], [1])
-    session = SimpleNamespace(
-        name="Sprint Qualifying",
-        drivers=["1"],
-        laps=q1,
-        get_driver=lambda _: SimpleNamespace(Abbreviation="VER"),
-    )
-
-    with patch("f1_explorer.visualizations.run_volume.save_plotly") as save:
-        plot_laptime(session, MagicMock(), periods=[("SQ1", q1), ("SQ2", q1), ("SQ3", q1)],
-                     exclude_pit_laps=True, output_dir="test-output")
-
-    assert [trace.header.values[0] for trace in save.call_args.args[0].data] == ["SQ1 Lap", "SQ2 Lap", "SQ3 Lap"]
+    assert [trace.header.values[0] for trace in figure.data] == [f"{label} Lap" for label in labels]
+    assert list(figure.data[2].header.values) == [f"{prefix}3 Lap", "VER"]
 
 
 def test_qualifying_laptime_table_excludes_pit_laps_and_packs_remaining_laps():
@@ -304,7 +290,6 @@ def test_race_and_sprint_interactive_laptime_range_uses_narrower_window():
 
         assert list(figure.layout.yaxis.range) == [94.5, 79.5]
         assert figure.layout.yaxis.autorange is False
-        # Laps outside the initial window remain available for zooming out.
         assert list(figure.data[0].y) == [80.0, 90.0, 120.0, 85.0, 110.0]
 
 

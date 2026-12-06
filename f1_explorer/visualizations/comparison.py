@@ -7,7 +7,6 @@ from f1_explorer.circuit import circuit_info_or_none
 import matplotlib.pyplot as plt
 import structlog
 from fastf1.core import Session
-# noinspection PyPackageRequirements
 from opentelemetry import trace
 
 from f1_explorer.visualizations.output import resolve_output_dir, save_matplotlib

@@ -34,8 +34,7 @@ class SessionOrderTest(unittest.TestCase):
 
     def test_numeric_results_survive_float_upcast(self) -> None:
         session = SimpleNamespace(
-            # A single numeric dtype pair makes row iteration upcast to float,
-            # which previously created keys like "2.0" that never matched.
+            # pandas can upcast the integer driver numbers to float during row iteration.
             results=pandas.DataFrame({
                 "DriverNumber": [2.0, 10.0],
                 "Position": [1.0, 2.0],

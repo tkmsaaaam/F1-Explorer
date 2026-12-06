@@ -16,12 +16,10 @@ def write_to_file_top(filepath: str, content: str):
     content += '\n'
 
     if os.path.exists(filepath):
-        # 既存ファイルの内容を読み込んでから先頭に書き込む
         with open(filepath, 'r', encoding='utf-8') as file:
             original = file.read()
         with open(filepath, 'w', encoding='utf-8') as file:
             file.write(content + original)
     else:
-        # ファイルがなければ新規作成して書き込む
         with open(filepath, 'w', encoding='utf-8') as file:
             file.write(content)

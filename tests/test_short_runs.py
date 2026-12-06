@@ -95,9 +95,6 @@ def test_structured_sector_markers_use_last_saved_mini_segment_boundary() -> Non
 
 
 def test_mini_segment_layout_drops_non_positive_separators() -> None:
-    # Structured and plain-float separators share the positive-distance
-    # policy of coerce_separator_boundary: at or before the 0.0 start
-    # boundary an entry cannot delimit a real segment.
     telemetry = pd.DataFrame({
         "Distance": [0.0, 200.0],
         "X": [0.0, 200.0],

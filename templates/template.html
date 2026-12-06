@@ -128,7 +128,6 @@ main { width: 100%; margin: 0 auto; padding: 1rem clamp(1rem, 2vw, 2rem) 4rem; }
           };
           const mode = modes[label];
           if (!mode) return;
-          // Keep the table visible below the selected bar trace.
           const updates = mode.visible.map((visible, index) =>
             window.Plotly.restyle(node, {visible}, [index])
           );

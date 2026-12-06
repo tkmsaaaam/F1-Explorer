@@ -34,9 +34,8 @@ class Lap:
     ) -> None:
         """Create a lap.
 
-        ``pit_out`` is accepted as a keyword for old callers.  The explicit
-        ``is_pit_out_lap`` attribute avoids the historical ambiguity around
-        whether ``pit_out`` represented a pit-in or pit-out event.
+        ``pit_out`` remains an alias for ``is_pit_out_lap``. The explicit
+        attribute distinguishes pit-out laps from pit-in events.
         """
         if is_pit_out_lap is None:
             is_pit_out_lap = pit_out if pit_out is not None else False

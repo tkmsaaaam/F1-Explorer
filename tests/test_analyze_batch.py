@@ -108,7 +108,6 @@ def test_batch_continues_after_failure_and_reports_nonzero(tmp_path: Path, capsy
     original = {"Year": 2025, "Round": 1, "Session": "R", "custom": "keep"}
     config_path.write_text(json.dumps(original), encoding="utf-8")
     jobs = [AnalysisJob(2026, 1, code) for code in ("FP1", "Q", "R")]
-    # A failed analyzer followed by a normal skip and a successful analysis.
     with patch("analyze_batch.subprocess.run", side_effect=[
         SimpleNamespace(returncode=1), SimpleNamespace(returncode=0), SimpleNamespace(returncode=0),
     ]) as run_mock:

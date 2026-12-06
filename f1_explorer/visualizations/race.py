@@ -12,7 +12,6 @@ import matplotlib.pyplot as plt
 import pandas
 import plotly.graph_objects as go
 from fastf1.core import Session, Laps
-# noinspection PyPackageRequirements
 from opentelemetry import trace
 
 from f1_explorer.scalars import as_float
@@ -94,14 +93,10 @@ def _is_invalid_position(position: float) -> bool:
 
 @tracer.start_as_current_span("laptime")
 def laptime(log: WarningLoggerLike, filepath: str, filename: str, session: Session, r: int | None, lap_logs: list[DriverLaps]):
-    """x = ラップ番号, y = ラップタイムのドライバーごとの推移
-    Args:
-        log: ロガー
-        filepath: 画像を保存する先のpath
-        filename: ファイル名
-        session: セッション
-        r: y軸の幅
-        lap_logs: ドライバーごとのラップ
+    """Plot each driver's complete lap times against lap number.
+
+    Laps without a time, session elapsed time, or position are omitted.
+    ``r`` selects the y-axis range and ``lap_logs`` supplies driver records.
     """
     times = race_lap_times(session.laps)
     if times is None:
@@ -110,15 +105,11 @@ def laptime(log: WarningLoggerLike, filepath: str, filename: str, session: Sessi
     fig, ax = plt.subplots(figsize=(12.8, 7.2), dpi=150, layout='tight')
     try:
         for lap_log in lap_logs:
-            # R-07 keeps its original content contract: only laps whose
-            # lap number, lap time, session-elapsed time, and position
-            # are all recorded are plotted.
             complete = [
                 (number, lap) for number, lap in sorted(lap_log.get_laps().items())
                 if lap.get_time() is not None and lap.get_at() is not None and lap.get_position() is not None
             ]
             if not complete:
-                # A driver without any complete lap gets no line and no legend entry.
                 continue
             lap_numbers = [number for number, _ in complete]
             lap_times = [lap.get_time() for _, lap in complete]
@@ -316,7 +307,6 @@ def gap_to_ahead_graph(log: WarningLoggerLike, filepath: str, filename: str, ses
             observations = observations_by_driver[driver_laps.get_driver().get_number()]
             all_gaps.extend(_gap_trace(fig, session, driver_laps, observations))
         if y_max is None and all_gaps:
-            # Match the full-data domain used by the report's Y-range sliders.
             low, high = min(all_gaps), max(all_gaps)
             span = high - low or max(abs(high), 1)
             padding = span * 0.02
@@ -394,7 +384,6 @@ def positions(log: WarningLoggerLike, filepath: str, session: Session, lap_logs:
         # Missing positions are plotted as line gaps, not as zeros.
         y = [lap_log.get_laps()[i].get_position() for i in x]
         if all(position is None for position in y):
-            # A driver with no recorded position gets no line and no legend entry.
             continue
         line_style = driver_linestyle(session.event.year, lap_log.get_driver().get_number())
         ax.plot(x, y, linewidth=1, color=color, label=lap_log.get_driver().get_name(), linestyle=line_style)

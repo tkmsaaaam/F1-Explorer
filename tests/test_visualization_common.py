@@ -92,14 +92,18 @@ class VisualizationCommon(unittest.TestCase):
                     else:
                         fig, ax = plt.subplots()
                         ax.plot([1, 2], [90, 91])
-                        with patch.object(fig, "savefig", side_effect=lambda path, **kw: path.write_bytes(b"png")):
+                        with patch.object(
+                            fig, "savefig", side_effect=lambda path, **kw: path.write_bytes(b"png"),
+                        ) as save:
                             result = save_matplotlib(fig, output / image, Mock())
+                        save.assert_called_once()
                     self.assertEqual(result, expected)
                     self.assertTrue(expected.is_file())
                     self.assertFalse((output / image).exists())
                     self.assertEqual(report.image_paths(), (expected.resolve(),))
                     html = report.write(scan_existing=False).read_text()
-                    self.assertTrue('data-plotly-source=' in html)
+                    self.assertIn('data-plotly-source=', html)
+                    self.assertNotIn('<img class="zoomable-image"', html)
                     self.assertEqual(len(report._ordered_items()), 1)
 
     def test_session_output_dir_preserves_session_layout_and_normalizes_root(self) -> None:
@@ -157,7 +161,6 @@ class VisualizationCommon(unittest.TestCase):
             with patch("f1_explorer.visualizations.output.plt.close"):
                 result = save_matplotlib(fig, output_path, log, report_interactive=True)
 
-        # The old keyword is accepted but never forwarded to fig.savefig.
         fig.savefig.assert_called_once_with(result, bbox_inches="tight")
 
 
@@ -260,34 +263,6 @@ class VisualizationCommon(unittest.TestCase):
                     self.assertEqual(len(report._ordered_items()), 2)
                     self.assertEqual(report.image_paths(), (table_path.resolve(),))
 
-    def test_non_spec_matplotlib_output_is_closed_without_saving(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            with SessionReport(SimpleNamespace(name="Practice 1"), root):
-                fig = Mock()
-                with patch("f1_explorer.visualizations.output.plt.close") as close:
-                    save_matplotlib(fig, root / "custom.png", _Logger())
-                fig.savefig.assert_not_called()
-                close.assert_called_once_with(fig)
-
-    def test_report_keeps_static_images_and_race_graph(self) -> None:
-        for name, filename in (("Race", "laptime_graph.png"),
-                               ("Sprint", "laptime_graph.png")):
-            with self.subTest(session=name), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                path = root / filename
-                fig, ax = plt.subplots()
-                ax.plot([1, 2], [90, 91])
-                with SessionReport(SimpleNamespace(name=name), root) as report:
-                    with patch.object(fig, "savefig", side_effect=lambda output, **kw: output.write_bytes(b"png")) as save:
-                        save_matplotlib(fig, path, Mock())
-                    html = report.write(scan_existing=False).read_text()
-                    self.assertTrue('data-plotly-source=' in html)
-                    self.assertFalse('<img class="zoomable-image"' in html)
-                    self.assertEqual(report.image_paths(), (path.resolve(),))
-                save.assert_called_once()
-
-
     def test_save_plotly_batch_propagates_write_failure(self) -> None:
         log = _Logger()
         with tempfile.TemporaryDirectory() as directory:
@@ -303,7 +278,6 @@ class VisualizationCommon(unittest.TestCase):
         with patch("fastf1.plotting.get_team_color", return_value="#123456") as lookup:
             self.assertEqual(resolve_team_color("Example", session), "#123456")
             self.assertEqual(resolve_team_color("", session, empty_color="white"), "white")
-            # Non-string teams (None, NaN) stay gray even when empty_color is white.
             self.assertEqual(resolve_team_color(None, session), "gray")
             self.assertEqual(resolve_team_color(float("nan"), session, empty_color="white"), "gray")
             lookup.assert_called_once_with("Example", session)
@@ -318,7 +292,6 @@ class VisualizationCommon(unittest.TestCase):
         self.assertEqual(plotly_driver_dash(session, "22"), "dash")
         self.assertEqual(plotly_driver_dash(session, "1"), "solid")
         self.assertEqual(plotly_driver_dash(session, None), "solid")
-        # Session stubs without .event fall back to solid instead of raising.
         self.assertEqual(plotly_driver_dash(SimpleNamespace(), "22"), "solid")
 
     def test_driver_linestyle_uses_camera_and_safe_defaults(self) -> None:

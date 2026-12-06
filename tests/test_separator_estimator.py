@@ -283,9 +283,7 @@ def test_fastf1_distance_lookup_skips_driver_ahead_and_preserves_telemetry(
         return telemetry.assign(DriverAhead="", DistanceToDriverAhead=float("nan"))
 
     monkeypatch.setattr(Telemetry, "add_driver_ahead", add_driver_ahead)
-    # FastF1 currently constructs Timedelta(seconds=...) without an explicit
-    # unit when using a numeric telemetry frequency; pandas warns on that
-    # dependency code path.
+    # FastF1's numeric telemetry resampling uses pandas' deprecated generic timedelta unit.
     with warnings.catch_warnings():
         warnings.filterwarnings(
             "ignore",

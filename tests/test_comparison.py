@@ -84,8 +84,6 @@ def test_empty_comparison_closes_the_created_figure():
 
 @pytest.mark.parametrize(("year", "current_color"), [(2026, "#ff8000"), (2024, "#808080")])
 def test_yearly_gear_comparison_uses_previous_lap_and_both_ranges(tmp_path, monkeypatch, year, current_color):
-    # Inline import keeps compare.py's plotly / fastf1.mvapi imports out of test collection;
-    # resolves because tests run as `python -m pytest` from the repo root (AGENTS.md).
     import compare
 
     def _year_summary(driver, number, distances, gears):
@@ -173,14 +171,12 @@ def test_all_yearly_metrics_preserve_data_and_axes(tmp_path, monkeypatch):
         for call, data in zip(ax.plot.call_args_list, [current, previous]):
             pandas.testing.assert_series_equal(call.args[0], data.Distance)
             pandas.testing.assert_series_equal(call.args[1], getattr(data, column))
-        # Pin the series styling: solid current with the team color, dashed black previous.
         solid, dashed = ax.plot.call_args_list
         assert solid.kwargs["linestyle"] == "solid"
         assert solid.kwargs["label"] == "2026: VER"
         assert dashed.kwargs["linestyle"] == "dashed"
         low, high = int(getattr(current, column).min()), int(getattr(previous, column).max())
         ax.set_ylim.assert_called_once_with(low - pad, high + pad)
-        # Corner labels sit half a pad below the axis floor.
         assert ax.text.call_args.args[:2] == (50.0, low - pad / 2)
         if horizontal is None:
             ax.hlines.assert_not_called()
@@ -196,12 +192,10 @@ def test_yearly_summary_values_and_colors(tmp_path, monkeypatch):
     import matplotlib.pyplot as plt
     monkeypatch.chdir(tmp_path)
     before = set(plt.get_fignums())
-    # Names describe the side shaded green under the legacy comparator
-    # polarity, not raw speed: the "slower" current lap is green for times.
-    offsets = {"slower": (0, 2), "faster": (2, 0), "equal": (0, 0)}
+    offsets = {"current_lower": (0, 2), "current_higher": (2, 0), "equal": (0, 0)}
     for mode, (offset, other) in offsets.items():
         comparison = _yearly_comparison()
-        if mode == "faster":
+        if mode == "current_higher":
             comparison.current, comparison.previous = comparison.previous, comparison.current
         elif mode == "equal":
             comparison.previous = comparison.current

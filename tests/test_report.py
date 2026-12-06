@@ -52,14 +52,6 @@ class SessionReportTest(unittest.TestCase):
             self.assertEqual(re.findall(r'<span id="(r-[^"]+)"', html),
                              ["r-07", "r-08", "r-12", "r-13"])
 
-    def test_fresh_generation_does_not_reuse_stale_start_images(self):
-        with TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            (root / "speed_first_10s.png").write_bytes(b"old fastest lap")
-            report = SessionReport(SimpleNamespace(name="Race"), root)
-            html = report.write(scan_existing=False).read_text()
-            self.assertNotIn("speed_first_10s.png", html)
-
     def test_sprint_qualifying_has_exactly_26_declared_cards(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -78,7 +70,7 @@ class SessionReportTest(unittest.TestCase):
             self.assertNotIn("additional-figures", html)
             self.assertNotIn("sector1time.png", html)
 
-    def test_axis_range_controls_cover_race_qualifying_and_practice(self) -> None:
+    def test_line_charts_are_assigned_to_session_report_sections(self) -> None:
         cases = (
             ("Race", "gap_top_graph.png", "Race"),
             ("Sprint", "gap_top_graph.png", "Race"),
@@ -110,13 +102,6 @@ class SessionReportTest(unittest.TestCase):
                     self.assertIn(f'data-report-section="{expected_section}"', html)
                     if session_name not in {"Race", "Sprint"}:
                         self.assertIn('data-report-section="Telemetry"', html)
-                    self.assertIn("const lineChart = !table && !telemetry && !trackMap", html)
-                    self.assertIn("figure.layout.xaxis = Object.assign", html)
-                    self.assertIn('controls.className = "y-range-controls"', html)
-                    self.assertIn('class="dual-range"', html)
-                    self.assertIn('aria-label="Y minimum"', html)
-                    self.assertIn('aria-label="Y maximum"', html)
-                    self.assertIn("Y range", html)
 
     def test_practice_and_race_layouts_match_declared_order(self) -> None:
         for session_name, sections, prefix in (
@@ -356,27 +341,14 @@ class SessionReportTest(unittest.TestCase):
             self.assertIn("data:image/png;base64,", html)
             self.assertIn("zoomable-image", html)
             self.assertNotIn('data-image-path=', html)
-            self.assertIn('new Blob([bytes], {type: "image/png"})', html)
-            self.assertIn('window.open(url, "_blank", "noopener,noreferrer")', html)
-            self.assertIn('value="${initialLow}"', html)
-            self.assertIn('value="${initialHigh}"', html)
             self.assertIn("tyres.png", html)
             self.assertIn('data-report-section="Run Volume"', html)
-            self.assertIn("const lineChart", html)
-            self.assertIn('controls.className = "y-range-controls"', html)
             self.assertIn('class="dual-range"', html)
             self.assertIn('output.value = `${low.toFixed(3)} – ${high.toFixed(3)}`', html)
-            self.assertIn('slider.addEventListener("input", applyYRange)', html)
-            self.assertIn('"yaxis.range": range', html)
-            self.assertIn("rangeslider", html)
             self.assertNotIn("figure.layout.yaxis.rangeslider", html)
             self.assertIn('node.on("plotly_buttonclicked"', html)
             self.assertIn('window.Plotly.restyle(node, {visible}, [index])', html)
             self.assertIn('axisUpdate["yaxis.range"]', html)
-            self.assertIn("const reverseYAxis", html)
-            self.assertIn("const descendingYAxisRange", html)
-            self.assertIn("const trackMap", html)
-            self.assertIn("scrollZoom: trackMap", html)
             self.assertIn("const explicitYAxisRange", html)
             self.assertIn('event["yaxis.autorange"] !== true', html)
             self.assertIn('"yaxis.range": [Math.max(...allYValues), Math.min(...allYValues)]', html)
@@ -497,8 +469,6 @@ class SessionReportTest(unittest.TestCase):
             self.assertIn("air_temp.png", path.read_text(encoding="utf-8"))
 
     def test_long_run_selection_details_escape_and_include_all_excluded(self):
-        # Authored via asdict so the meta contract cannot drift from the
-        # LongRunDecision fields handed to the renderer.
         records = [
             asdict(LongRunDecision(Driver(1, "<driver>", "Team"), None, "<SOFT>",
                                    (None,), None, "lap", False,

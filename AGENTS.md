@@ -42,7 +42,7 @@ python -m coverage run -m pytest tests -q -W error::DeprecationWarning
 python -m coverage report -m
 ```
 
-- If pytest is missing from the environment, install it for development. It is not currently listed explicitly in `requirements.txt`.
+- Install pytest from `requirements.txt` when setting up the development environment.
 - Add or update tests that verify behavior changes and bug fixes. Test execution is unnecessary for documentation-only changes.
 - Run relevant tests first, and also run the full suite when changes affect shared logic or multiple sessions. Do not suppress DeprecationWarning without justification.
 - Use small synthetic datasets, mocks, and temporary directories in tests. Avoid dependencies on external APIs or a personal `config.json`.

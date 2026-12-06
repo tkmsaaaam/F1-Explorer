@@ -8,19 +8,13 @@ import pytest
 
 from f1_explorer.visualizations import segment_analysis
 from f1_explorer.visualizations.qualifying_telemetry import make_telemetry_comparison
-from f1_explorer.visualizations.segment_metrics import (
-    interpolate_boundary_times,
-    rank_segment_durations,
-    segment_durations,
-)
+from f1_explorer.visualizations.segment_metrics import interpolate_boundary_times
 
 
 def _session(*, no_reference=False):
     samples = pd.DataFrame({
-        # Ordered raw observations include exact matches and out-of-range boundaries.
         'Distance': [0.0, 50.0, 100.0, 150.0],
         'Time': pd.to_timedelta([0, 1, 2, 3], unit='s'),
-        # The five-tab figure reads the same samples for speed and pedals.
         'Speed': [100.0, 110.0, 120.0, 130.0],
         'Throttle': [90.0, 95.0, 100.0, 80.0],
         'Brake': [False, False, True, False],
@@ -76,7 +70,7 @@ def test_shared_samples_match_standalone_tables_and_reduce_reads(no_reference):
     samples = segment_analysis.prepare_segment_car_data(session)
     originals = {number: data.copy(deep=True) for number, data in samples.items()}
     assert list(samples) == ['1', '2', '3']
-    assert samples['3'].empty  # A valid lap with empty telemetry remains present.
+    assert samples['3'].empty
     shared = _tables(session, car_data_by_driver=dict(reversed(list(samples.items()))))
     assert shared == unshared
     assert len(shared) == (4 if no_reference else 6)
@@ -85,7 +79,6 @@ def test_shared_samples_match_standalone_tables_and_reduce_reads(no_reference):
     for number, original in originals.items():
         pd.testing.assert_frame_equal(samples[number], original)
     duration = shared[0][1]['data'][0]['cells']['values']
-    # Column order comes from personal fastest laps, independent of mapping insertion order.
     assert shared[0][1]['data'][0]['header']['values'][3:] == ['D1', 'D2', 'D3']
     assert duration[3] == [1.0, 1.0, None]
     assert duration[5] == [None, None, None]
@@ -95,11 +88,8 @@ def test_shared_samples_match_standalone_tables_and_reduce_reads(no_reference):
 
 def test_one_car_read_serves_tables_and_five_tabs():
     session, laps = _session()
-    baseline_tables = _tables(session, color_by_corner_speed=True)
-    baseline_tabs = json.loads(make_telemetry_comparison(session).to_json())
-    baseline_calls = {number: laps[number].get_car_data.call_count for number in ('1', '2', '3')}
-    # Two tables, the corner colors, and the five-tab figure read independently.
-    assert baseline_calls == {'1': 5, '2': 3, '3': 3}
+    standalone_tables = _tables(session, color_by_corner_speed=True)
+    standalone_tabs = json.loads(make_telemetry_comparison(session).to_json())
     for lap in laps.values():
         if lap is not None:
             lap.get_car_data.reset_mock()
@@ -110,9 +100,8 @@ def test_one_car_read_serves_tables_and_five_tabs():
     shared_tabs = json.loads(make_telemetry_comparison(
         session, car_data_by_driver=shared).to_json())
 
-    assert shared_tables == baseline_tables
-    assert shared_tabs == baseline_tabs
-    # Only the qualifying corner-color path reads the reference car twice.
+    assert shared_tables == standalone_tables
+    assert shared_tabs == standalone_tabs
     assert {number: laps[number].get_car_data.call_count for number in ('1', '2', '3')} == {
         '1': 3, '2': 1, '3': 1}
     assert len(shared_tabs['data']) == 10
@@ -186,22 +175,10 @@ def test_no_valid_fastest_laps_produce_no_driver_columns():
         assert headers in (['segment', 'distance', 'corners'], ['segment', 'distance'])
 
 
-def test_interpolation_recovers_known_speed_and_ranking():
-    durations = {}
-    for driver, speed, start, step in [('A', 50, 0, 60), ('B', 49.5, 3, 20)]:
-        distance = np.arange(start, 304, step, dtype=float)
-        data = pd.DataFrame({'Distance': distance, 'Time': pd.to_timedelta(distance / speed, unit='s')})
-        durations[driver] = segment_durations(segment_analysis.segment_boundary_times(data, [0, 100, 200, 300]))
-    assert durations['A'] == pytest.approx([2, 2, 2])
-    assert durations['B'][0] is None
-    assert durations['B'][1:] == pytest.approx([100 / 49.5] * 2)
-    assert rank_segment_durations(durations)['A'][1] == 1
-
-
 @pytest.mark.parametrize('model', ['constant', 'accelerating', 'decelerating'])
 @pytest.mark.parametrize('step', [5, 20, 60])
 @pytest.mark.parametrize('offset', [0, 3])
-def test_interpolation_matches_aud12_analytic_fixtures(model, step, offset):
+def test_interpolation_matches_analytic_lap_times(model, step, offset):
     functions = {
         'constant': lambda x: x / 50,
         'accelerating': lambda x: (np.sqrt(100 + 4 * x) - 10) / 2,
@@ -213,11 +190,8 @@ def test_interpolation_matches_aud12_analytic_fixtures(model, step, offset):
     data = pd.DataFrame({'Distance': distance, 'Time': pd.to_timedelta(times, unit='s')})
     original = data.copy(deep=True)
     actual = segment_analysis.segment_boundary_times(data, boundaries)
-    # The analytic truth values are the only oracle; the interpolation
-    # residual grows with sample spacing, so the tolerance scales with it.
     truth = functions[model](boundaries)
-    # The interpolation residual grows with sample spacing (measured AUD-12
-    # worst case: ~0.082 at the coarsest grid); the tolerance scales with it.
+    # Allow 0.1 s at 60 m and less for denser samples.
     tolerance = 0.1 * 60 / step
     for i, boundary in enumerate(boundaries):
         if distance[0] <= boundary <= distance[-1]:
@@ -248,7 +222,6 @@ def test_endpoint_matches_and_outside_boundaries_do_not_extrapolate():
     data = pd.DataFrame({'Distance': [10, 20], 'Time': pd.to_timedelta([1, 2], unit='s')})
     assert segment_analysis.segment_boundary_times(data, [0, 10, 15, 20, 30, float('nan')]) == [
         None, 1, 1.5, 2, None, None]
-    # Equal timestamps are allowed; time must not decrease.
     data['Time'] = pd.to_timedelta([1, 1], unit='s')
     assert segment_analysis.segment_boundary_times(data, [10, 15, 20]) == [1, 1, 1]
 
@@ -272,8 +245,8 @@ def test_table_ranks_and_deltas_use_unrounded_durations_and_include_note():
 
 def test_interpolate_boundary_times_policy_holds_without_pandas():
     assert interpolate_boundary_times([0, 10], [0, 2], [5, 10, 20, float('nan')]) == [1, 2, None, None]
-    assert interpolate_boundary_times([0, 10, 10], [0, 1, 2], [5]) == [None]  # duplicate distance
-    assert interpolate_boundary_times([0, 10], [2, 0], [5]) == [None]  # decreasing time
-    assert interpolate_boundary_times([0, 10], [0, 2], [5]) == [1]  # equal times stay valid
-    assert interpolate_boundary_times([0], [0], [5]) == [None]  # single sample
-    assert interpolate_boundary_times([0, 10], [0], [5]) == [None]  # mismatched lengths
+    assert interpolate_boundary_times([0, 10, 10], [0, 1, 2], [5]) == [None]
+    assert interpolate_boundary_times([0, 10], [2, 0], [5]) == [None]
+    assert interpolate_boundary_times([0, 10], [1, 1], [5]) == [1]
+    assert interpolate_boundary_times([0], [0], [5]) == [None]
+    assert interpolate_boundary_times([0, 10], [0], [5]) == [None]

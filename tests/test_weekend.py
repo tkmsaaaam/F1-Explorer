@@ -337,8 +337,6 @@ def test_fresh_tyre_requires_explicit_true(monkeypatch, flags, stints, compounds
         "Driver": ["AAA"] * len(flags), "FreshTyre": flags,
         "Stint": stints, "Compound": compounds,
     })
-    # Literal oracle: the rows that must survive are spelled out per case,
-    # so this comparison does not mirror the production filter expression.
     canonical = pd.DataFrame({
         "Driver": ["AAA"] * len(expected_rows),
         "FreshTyre": [True] * len(expected_rows),
@@ -367,15 +365,3 @@ def test_fresh_tyre_requires_explicit_true(monkeypatch, flags, stints, compounds
                 "Sessions": ["FP1"] * len(expected_rows),
             },
         }
-
-
-def test_merge_asof_produces_missing_fresh_tyre_before_first_record():
-    # Documentation test for pandas-side behaviour (no repo code involved):
-    # FastF1 builds FreshTyre with pd.merge_asof, so laps before a driver's
-    # first tyre record carry missing values instead of False, which is why
-    # the weekend aggregation must test for explicit True only.
-    laps = pd.DataFrame({"Time": [1, 2, 3]})
-    tyres = pd.DataFrame({"Time": [2], "FreshTyre": [True]})
-    merged = pd.merge_asof(laps, tyres, on="Time")
-    assert pd.isna(merged.FreshTyre.iloc[0])
-    assert merged.loc[merged.FreshTyre.eq(True).fillna(False), "Time"].tolist() == [2, 3]

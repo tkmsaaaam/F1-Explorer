@@ -14,7 +14,6 @@ import pandas as pd
 import fastf1
 import plotly.graph_objects as go
 import structlog
-# noinspection PyPackageRequirements
 from opentelemetry import trace
 
 from f1_explorer import constants
@@ -129,7 +128,7 @@ def _fresh_tyre_stints(session) -> list[tuple[str, pd.DataFrame]]:
 
     Only rows whose ``FreshTyre`` is explicitly True count; missing values
     (pd.merge_asof leaves NaN before a driver's first tyre record) are not
-    fresh tyres (P-27 / Q-22 / R-13). Each driver's records are reduced to
+    fresh tyres. Each driver's records are reduced to
     their first record per stint, and drivers without fresh records are
     omitted.
     """

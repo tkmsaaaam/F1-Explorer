@@ -88,8 +88,7 @@ Before running the scripts, create a local configuration file:
 
 1. Locate the [sample.config.json](sample.config.json) file in the root directory.
 2. Create a copy of it and rename it to [config.json](config.json).
-3. Edit [config.json](config.json) to include your specific settings (such as cache directory paths or API credentials
-   if required).
+3. Set `Year`, `Round`, and `Session` in `config.json` for the session you want to analyze.
 
 ```bash
 cp sample.config.json config.json
@@ -123,6 +122,9 @@ python analyze_practice.py
 
 # For Qualifying analysis
 python analyze_qualifying.py
+
+# For Race or Sprint analysis
+python analyze_race.py
 
 # For Season points and trends
 python analyze_season.py
@@ -190,18 +192,17 @@ continues without those charts.
 
 Session analyses save only `laptime_table.png` for every session and
 `laptime_graph.png` for Sprint/Race.
-The retained PNGs are written directly to `images/<year>/` as
+These PNGs are written directly to `images/<year>/` as
 `<round>_<session>_laptime_table.png` and
-`<round>_<session>_laptime_graph.png`. Session names use the existing directory
+`<round>_<session>_laptime_graph.png`. Session names use the directory
 names with spaces removed, for example `images/2026/15_Practice1_laptime_table.png`
 and `images/2026/15_Race_laptime_graph.png`.
 
 All other charts, including weather,
 segment maps, and race tyre history, are embedded as interactive Plotly figure
 data without generating PNGs. Images can be downloaded from the charts'
-camera button while viewing the report offline. Existing PNG files are retained, but unused PNGs
-are excluded from the new success manifest. Visualization calls outside an
-active session report continue to save their images.
+camera button while viewing the report offline. Visualization calls outside a
+session report save their images to disk.
 
 When rebuilding a report from PNGs, the weekend tyre card uses the event
 directory's `tyres.png` (one level above the session). Sprint and Race use the
@@ -256,8 +257,8 @@ to an unavailable combination selects the first valid driver, or displays
 
 `analyze_batch.py` accepts a JSON array of years, rounds and sessions. It
 updates only `Year`, `Round` and `Session` in `config.json`, runs each analyzer
-sequentially, and restores those three fields afterwards. Other changes made
-by an analyzer, such as newly generated circuit separators, are retained.
+sequentially, and restores those three fields afterwards. Circuit separators
+saved by an analyzer stay in the configuration.
 
 ```json
 [
@@ -274,6 +275,20 @@ Supported session names are `FP1`, `FP2`, `FP3`, `Q`, `SQ`, `S` and `R`.
 Useful options are `--dry-run`, `--force`, `--refresh-separators`,
 `--fail-fast` and `--keep-last-config`.
 
+The batch exits with code 1 if any analyzer fails. It continues with the next
+job by default. `--fail-fast` stops at the first failure. Normal skips count as
+successful jobs. In either case, the original session selection is restored
+unless `--keep-last-config` is specified.
+
+Within one batch, completed weekends can reuse the tyre aggregate across session
+reports. The cache lives only for that batch, is checked against the local
+FastF1 event files and analysis inputs, and is removed when the batch exits.
+The aggregate uses the loaded session when it is available. A generated tyre
+table covers the Grand Prix sessions that have started and have available data.
+Reusing a report also reuses its saved tyre table.
+
+### Session exit status and report reuse
+
 The Practice, Qualifying (including SQ), and Race (including Sprint) commands
 exit with code 0 after successful analysis or a normal skip (a future session
 or an unchanged report). Future sessions are skipped before loading lap data,
@@ -284,9 +299,10 @@ A report is reusable only when the final loaded
 session status is `Finished`, its normalized event/results/laps/weather/status/
 track-status/car/position inputs match the successful manifest, and every
 recorded output still exists. Reuse also requires matching analysis source,
-Python and installed dependency versions, effective configuration, and the
-year/round/session/entrypoint identity. Git commit and dirty state are diagnostic
-information only. Race and Sprint also include race-control messages.
+Python and installed dependency versions, and the year/round/session/entrypoint
+identity. Practice and Qualifying also compare effective configuration. Race
+and Sprint include race-control messages in the input comparison. Git commit
+and dirty state are diagnostic information only.
 Missing or unsupported inputs and non-finished sessions are analyzed
 again and do not create a reusable success manifest. Input comparison covers
 the data FastF1 returned; it cannot detect upstream corrections that FastF1 has
@@ -296,28 +312,17 @@ data. When refreshed source data is required, follow
 [Refreshing source data](#refreshing-source-data) below before `--force`.
 Invalid configuration, the wrong session category, and session lookup failures
 exit with code 1. Unhandled loading, analysis, or report/manifest write errors
-also exit nonzero, without writing a new success manifest. Once regeneration
-starts, its previous success manifest is removed; failed runs cannot reuse it.
-The new manifest lists only files explicitly produced by that run, including
-the report, required PNGs, and Race logs. Prior chart files are kept but do not
-make a failed or incomplete run reusable. Optional chart omissions and separator-save warnings remain
-recoverable and do not by themselves fail the analysis.
-
-The batch exits with code 1 if any analyzer fails. It continues with the next
-job by default; `--fail-fast` stops at the first failure. Normal skips are not
-counted as failures. In either case, the original session selection is restored
-unless `--keep-last-config` is specified.
-
-Within one batch, completed weekends can reuse the tyre aggregate across session
-reports. The cache lives only for that batch, is checked against the local
-FastF1 event files and analysis inputs, and is removed when the batch exits.
-The currently analyzed session is reused for the aggregate when available.
+also exit nonzero. A load failure or the start of regeneration invalidates the
+success manifest. A success manifest records the report, required PNGs, and any
+Race or Sprint logs written by that run. Existing chart files remain on disk
+for explicit report rebuilds. Optional chart omissions and separator-save
+warnings are recoverable.
 
 ### Refreshing source data
 
-The following procedure was checked against FastF1 3.9.0. FastF1 stores HTTP
-responses in a stage 1 SQLite cache and parsed API data in stage 2 `.ff1pkl`
-files. Normal loading can reuse both; the HTTP cache uses a 12-hour expiry,
+Verification for this workflow covers FastF1 3.9.0. FastF1 stores HTTP responses in a
+stage 1 SQLite cache and parsed API data in stage 2 `.ff1pkl` files. Normal
+loading can reuse both. The HTTP cache uses a 12-hour expiry,
 cache-control, and stale responses on request errors. Cache file timestamps,
 sizes, and report creation times do not establish upstream freshness.
 
@@ -443,17 +448,16 @@ accepts gRPC traces on port 4317, set
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://localhost:4317`; the other signals
 can remain on HTTP/4318.
 
-The configured exporter sends metrics only when an instrument creates them.
-The existing analysis spans provide trace timings, but the scripts do not yet
-record phase-duration metrics. Standard Python logging can be exported; the
-application's `structlog` JSON messages are written to stdout and are not
-automatically included in OTLP logs. Use `F1_LOG_LEVEL=INFO` for more library
-logging, or `DEBUG` only when diagnosing a problem because Matplotlib and
-Kaleido can produce large volumes of debug logs.
+Analysis phase timings appear in trace spans. The exporter sends metrics for
+registered instruments. Standard Python logs can be exported through OTLP, and
+`structlog` JSON messages go to stdout. Use `F1_LOG_LEVEL=INFO` for more
+library logging. Matplotlib and Kaleido can produce large volumes of debug logs.
 
 See the [OpenTelemetry Python zero-code setup](https://opentelemetry.io/docs/zero-code/python/),
 [agent configuration](https://opentelemetry.io/docs/zero-code/python/configuration/),
 and [OTLP endpoint rules](https://opentelemetry.io/docs/specs/otel/protocol/exporter/).
+
+### Circuit separators
 
 To explicitly re-estimate a saved circuit separator, use
 `python analyze_practice.py --refresh-separators` (or the qualifying
@@ -474,20 +478,21 @@ year and `session.event.Location` and are shared by Practice and Qualifying:
 }
 ```
 
-Each structured boundary retains its Live Timing sector and mini-segment
-identity. Older locations containing a flat distance array remain readable.
+Each structured boundary records its Live Timing sector and mini-segment
+identity. Year/location entries also accept flat arrays of distances.
 The mini-segment map and all three segment tables derive their distance list
 from the same structured boundary set. Sector markers use the final stored
-boundary in sector 0 or 1; only legacy arrays use the FastF1 telemetry
-position fallback.
+boundary in sector 0 or 1. Flat arrays lack sector IDs, so their markers come
+from FastF1 telemetry.
 
 FP and qualifying first use saved boundaries for the target year and location.
 A singular `separator` or `Separator` object is also read as a year/location
 map. If estimation fails (including during `--refresh-separators`), the report
-uses saved boundaries for that circuit, then a legacy distance array, then
+uses saved boundaries for that circuit, then a singular distance array, then
 configured corners. If both singular keys contain arrays, lowercase
-`separator` takes priority. Saving an estimate writes to `separators` and
-retains the old keys so other circuits can still use them during migration.
+`separator` takes priority. Saving an estimate updates its year/location
+entry in `separators`. The singular keys remain available as fallback
+settings for other circuits.
 Only `--refresh-separators` can replace saved boundaries. The report summary
 identifies the fallback used when estimation fails. Configured corner offsets
 apply only when no usable separator distances are available.

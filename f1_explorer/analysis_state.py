@@ -27,7 +27,6 @@ import numpy as np
 import pandas as pd
 
 
-# Version 4 adds a loaded-session input fingerprint to successful manifests.
 SCHEMA_VERSION = 4
 MANIFEST_FILENAME = ".analysis-manifest.json"
 MISSING_VERSION = "<missing>"

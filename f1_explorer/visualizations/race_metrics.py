@@ -1,9 +1,7 @@
-"""Pure calculations used by race visualizations.
+"""Pure calculations for race visualizations.
 
-The plotting module historically mixed FastF1 data-frame operations with
-rendering and omitted the last lap in several series.  This module operates
-only on the small domain objects and returns ordinary, ordered containers,
-which makes the calculations useful in plots, tables, and tests alike.
+These functions operate on race domain objects and return ordered containers
+for plots and tables.
 """
 
 from __future__ import annotations

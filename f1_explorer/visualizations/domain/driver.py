@@ -7,9 +7,8 @@ from dataclasses import dataclass
 class Driver:
     """The identity of a driver in a session.
 
-    Driver objects are immutable values.  The ``get_*`` methods are retained
-    for callers in the original plotting code; new code can use the public
-    attributes directly.
+    Driver objects are immutable values. The getter methods provide the same
+    values as the public attributes for method-based callers.
     """
 
     number: int

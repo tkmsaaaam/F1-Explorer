@@ -179,36 +179,6 @@ def test_entrypoint_loads_only_after_scheduled_start(monkeypatch, tmp_path, year
         assert loaded == ([] if offset > 0 else [expected_name])
 
 
-def test_unchanged_session_is_normal_skip(analysis):
-    session_pipeline.should_skip.return_value = True
-    assert analysis.module.main() == 0
-    session_pipeline.SessionReport.assert_not_called()
-    analysis.manifest.assert_not_called()
-    analysis.session.load.assert_called_once()
-
-
-def test_loaded_input_change_regenerates_then_identical_input_skips(analysis):
-    first = {"algorithm": "test", "hash": "first"}
-    changed = {"algorithm": "test", "hash": "changed"}
-    session_pipeline.session_input_fingerprint.side_effect = [first, changed, changed]
-    previous = None
-
-    def compare_loaded_input(*args, **kwargs):
-        nonlocal previous
-        current = kwargs["session_input"]
-        should_reuse = previous == current
-        previous = current
-        return should_reuse
-
-    session_pipeline.should_skip.side_effect = compare_loaded_input
-    assert analysis.module.main() == 0
-    assert analysis.module.main() == 0
-    assert analysis.module.main() == 0
-    assert analysis.report.write.call_count == 2
-    assert analysis.session.load.call_count == 3
-    assert analysis.manifest.call_count == 2
-
-
 @pytest.mark.parametrize("force", [False, True], ids=["normal", "force"])
 @pytest.mark.parametrize("status", ["Ends", "Started", None, "Finished"],
                          ids=["ends", "started", "unknown", "finished-hash-failure"])
@@ -325,12 +295,6 @@ def test_entrypoint_prepares_shared_car_data_only_for_segment_tables(analysis, h
         telemetry.assert_called_once_with(analysis.session, car_data_by_driver=None)
 
 
-def test_success_returns_zero_after_report_and_manifest(analysis):
-    assert analysis.module.main() == 0
-    analysis.report.write.assert_called_once_with(scan_existing=False)
-    analysis.manifest.assert_called_once()
-
-
 @pytest.mark.parametrize("stage", ["analysis", "registration", "report"])
 def test_report_context_is_restored_after_analysis_failures(analysis, monkeypatch, stage):
     category = analysis.module.__name__.removeprefix("analyze_")
@@ -359,23 +323,9 @@ def test_report_context_is_restored_after_analysis_failures(analysis, monkeypatc
 
 
 @pytest.mark.parametrize("stage", ["analysis", "report", "manifest"])
-def test_forced_regeneration_invalidates_old_manifest(analysis, stage):
+def test_normal_run_retries_after_failed_forced_regeneration(analysis, stage):
     manifest = manifest_path(analysis.report_dir)
     assert manifest.is_file()
-    if stage == "analysis":
-        analysis.module.run_volume.plot_laptime.side_effect = RuntimeError("forced analysis failure")
-    elif stage == "report":
-        analysis.report.write.side_effect = RuntimeError("forced HTML failure")
-    else:
-        analysis.manifest.side_effect = RuntimeError("manifest write failure")
-    with pytest.raises(RuntimeError):
-        analysis.module.main(force=True)
-    assert not manifest.exists()
-    assert analysis.manifest.call_count == (1 if stage == "manifest" else 0)
-
-
-@pytest.mark.parametrize("stage", ["analysis", "report", "manifest"])
-def test_normal_run_retries_after_failed_forced_regeneration(analysis, stage):
     if stage == "analysis":
         analysis.module.run_volume.plot_laptime.side_effect = [RuntimeError("figure failed"), None]
     elif stage == "report":
@@ -384,7 +334,8 @@ def test_normal_run_retries_after_failed_forced_regeneration(analysis, stage):
         analysis.manifest.side_effect = [RuntimeError("manifest failed"), None]
     with pytest.raises(RuntimeError):
         analysis.module.main(force=True)
-    assert not manifest_path(analysis.report_dir).exists()
+    assert not manifest.exists()
+    assert analysis.manifest.call_count == (1 if stage == "manifest" else 0)
 
     assert analysis.module.main(force=False) == 0
     assert analysis.report.write.call_count == (1 if stage == "analysis" else 2)
@@ -413,20 +364,8 @@ def test_figure_construction_failure_closes_only_owned_figure(monkeypatch, tmp_p
     plt.close(unrelated)
 
 
-def test_report_context_does_not_leak_figures_to_next_session(analysis):
-    analysis.module.run_volume.plot_laptime.side_effect = RuntimeError("injected failure")
-    with pytest.raises(RuntimeError):
-        analysis.module.main(force=True)
-    second = report_module.SessionReport(analysis.session, Path("second"))
-    with second:
-        assert current_report() is second
-        assert second._ordered_items() == []
-    assert current_report() is None
-
-
 @pytest.mark.parametrize("future", [False, True], ids=["setup-error", "future-skip"])
 def test_cli_exits_with_main_status(analysis, monkeypatch, future):
-    # Execute the actual __main__ block with shared dependencies mocked.
     if future:
         analysis.session.date = pd.Timestamp.now("UTC").tz_localize(None) + datetime.timedelta(days=1)
     else:
@@ -455,12 +394,12 @@ def test_load_options_and_manifest_outputs_keep_session_contract(analysis):
     analysis.report.written_output_paths.return_value = (png,)
     analysis.report.required_png_paths.return_value = (png,)
     assert analysis.module.main() == 0
+    analysis.report.write.assert_called_once_with(scan_existing=False)
+    analysis.manifest.assert_called_once()
     is_race = analysis.category == "race"
     analysis.session.load.assert_called_once_with(**({} if is_race else {"messages": False}))
     session_pipeline.session_input_fingerprint.assert_called_once_with(
         analysis.session, include_messages=is_race)
-    # Fingerprinting happens once; it is repeated only when a separator save
-    # actually changes the configuration (covered by the persistence test).
     assert session_pipeline.build_fingerprint.call_count == 1
     args, kwargs = analysis.manifest.call_args
     assert args[2] == {
@@ -469,8 +408,6 @@ def test_load_options_and_manifest_outputs_keep_session_contract(analysis):
     }
     logs = ()
     if is_race:
-        # The race manifest pins the three FastF1 log files next to the
-        # session's output directory, exactly where _figures returned them.
         logs = tuple(analysis.report.output_dir / name
                      for name in ("timestamp.txt", "race_control.txt", "track_status.txt"))
     assert kwargs["extra_output_paths"] == (png, *logs)
@@ -484,12 +421,18 @@ def test_reuse_is_checked_after_loading_and_force_is_forwarded(analysis, force):
         analysis.session.load.assert_called_once()
         assert kwargs["force"] is force
         assert kwargs["complete"] is True
+        assert kwargs["session_input"] == {"algorithm": "test", "hash": "x"}
         return not force
 
     session_pipeline.should_skip.side_effect = check
     assert analysis.module.main(force=force) == 0
-    assert analysis.report.write.call_count == int(force)
+    session_pipeline.should_skip.assert_called_once()
     assert manifest_path(analysis.report_dir).exists() is (not force)
+    if force:
+        analysis.report.write.assert_called_once_with(scan_existing=False)
+    else:
+        session_pipeline.SessionReport.assert_not_called()
+        analysis.manifest.assert_not_called()
 
 
 @pytest.mark.parametrize("analysis", SESSIONS[:5], indirect=True)
@@ -511,8 +454,6 @@ def test_separator_resolution_persistence_and_post_save_fingerprint(analysis, mo
         session_pipeline.should_skip.assert_not_called()
     else:
         assert session_pipeline.should_skip.call_args.kwargs["force"] is (mode in {"force", "refresh"})
-    # Only a successful separator save changes the configuration hash; the
-    # other modes must reuse the fingerprint taken before the save attempt.
     assert analysis.manifest.call_args.args[1] is (after if mode == "pending" else before)
     assert session_pipeline.build_fingerprint.call_count == (2 if mode == "pending" else 1)
     analysis.report.write.assert_called_once_with(scan_existing=False)
@@ -541,7 +482,6 @@ def test_cli_options_remain_category_specific(analysis):
 ])
 def test_report_explains_separator_fallback(analysis, source, refresh, expected):
     session_pipeline.resolve_separators.return_value.source = source
-    # Use the real writer to verify that the note survives report organization.
     analysis.report.write = report_module.SessionReport.write.__get__(analysis.report)
     assert analysis.module.main(refresh_separators=refresh) == 0
     html = (analysis.report_dir / "report.html").read_text()

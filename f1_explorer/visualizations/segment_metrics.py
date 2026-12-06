@@ -177,8 +177,6 @@ def deltas_to_reference(
     }
 
 
-# Descriptive aliases make the implementation easy to discover without
-# creating a second calculation path.
 derive_segment_durations = segment_durations
 compute_segment_durations = segment_durations
 delta_to_reference = deltas_to_reference

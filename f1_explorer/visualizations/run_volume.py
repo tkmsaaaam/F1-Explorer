@@ -12,7 +12,6 @@ import plotly.graph_objects as go
 import structlog
 from fastf1.core import Laps, Session
 from plotly.subplots import make_subplots
-# noinspection PyPackageRequirements
 from opentelemetry import trace
 
 from f1_explorer.scalars import as_int, as_seconds, require_present

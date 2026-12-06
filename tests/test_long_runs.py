@@ -71,8 +71,6 @@ class LongRuns(unittest.TestCase):
 
         laps = Laps(pandas.DataFrame(data))
         runs = select_long_runs(2, laps, "SOFT")
-        # The slow lap is a separator; isolated laps on either side cannot
-        # provide a trend and are therefore discarded.
         self.assertEqual(0, len(runs))
 
     def test_one_driver(self):
@@ -251,8 +249,6 @@ class LongRuns(unittest.TestCase):
         self.assertEqual(1, len(result))
 
     def test_dropped_opening_interval_renumbers_retained_runs(self):
-        # The lone opening lap behind the traffic lap fails the minimum run
-        # length; the retained run is numbered 1 within its stint.
         frame = pandas.DataFrame({
             "DriverNumber": ["1"] * 5, "Driver": ["Max"] * 5, "Team": ["Red Bull"] * 5,
             "Compound": ["SOFT"] * 5, "Stint": [1] * 5, "LapNumber": list(range(1, 6)),
@@ -265,9 +261,6 @@ class LongRuns(unittest.TestCase):
                          [[point.lap_number for point in run.points] for run in runs])
 
     def test_phases_with_undefined_stint_match_their_stint(self):
-        # NaN stint ids now compare as the same stint: the later run across
-        # the traffic lap can exclude the short fast opening run as a
-        # qualifying sim.
         frame = pandas.DataFrame({
             "DriverNumber": ["1"] * 6, "Driver": ["Max"] * 6, "Team": ["Red Bull"] * 6,
             "Compound": ["SOFT"] * 6, "Stint": [float("nan")] * 6,
@@ -279,8 +272,6 @@ class LongRuns(unittest.TestCase):
         self.assertEqual([[4, 5, 6]], [[point.lap_number for point in run.points] for run in runs])
 
     def test_undefined_stint_run_is_not_its_own_external_reference(self):
-        # A lone NaN-stint phase must not see its own clean lap times as an
-        # external reference; without other stints it is retained untouched.
         frame = pandas.DataFrame({
             "DriverNumber": ["1", "1"], "Driver": ["Max", "Max"],
             "Team": ["Red Bull", "Red Bull"], "Compound": ["SOFT", "SOFT"],

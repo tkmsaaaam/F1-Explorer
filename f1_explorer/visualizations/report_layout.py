@@ -233,7 +233,7 @@ def _card_key(card: str) -> tuple[str, str]:
 
 
 def _resolve_item_key(key: str, sections: tuple[LayoutSection, ...]) -> str:
-    """Accept both legacy English filenames and already-localized headings."""
+    """Resolve English source filenames and localized report headings."""
 
     if any(key == item.key for section in sections for item in section.items):
         return key

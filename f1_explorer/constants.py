@@ -1,4 +1,3 @@
-# for tracker
 from typing import Final
 
 abbreviation: Final[dict[int, dict[int, str]]] = {
@@ -128,7 +127,6 @@ compound_counts_sprint: Final[dict[str, int]] = {
     "WET": 2
 }
 
-# for tracker
 team_color: Final[dict[int, dict[int, str]]] = {
     2025: {
         1: "#0600ef",

@@ -84,8 +84,6 @@ class Race(unittest.TestCase):
         self.assertEqual("#ffffff", ahead_colors["RUNNER"][3])
         self.assertEqual("#e95464", top_colors["HOLE"][0])
 
-        # The report's evidence table consumes layout.meta.gapEvidence; pin
-        # the race.py → report.py contract on real table output.
         ahead_evidence = ahead_fig.layout.meta["gapEvidence"]
         self.assertIn({"driver": "1", "lap": 1, "comparison": None, "reason": "no_preceding_position"},
                       ahead_evidence)
@@ -241,7 +239,6 @@ class Race(unittest.TestCase):
         self.assertEqual([1, 16], [driver_laps.driver.number for driver_laps in result])
         self.assertEqual([1, 2], list(result[0].laps))
         self.assertEqual(1, result[0].laps[1].get_position())
-        # Missing positions stay missing: no zero rank is fabricated.
         self.assertIsNone(result[0].laps[2].get_position())
         self.assertEqual([1], list(result[1].laps))
         self.assertIsNone(result[1].laps[1].get_position())
@@ -292,8 +289,6 @@ class Race(unittest.TestCase):
         self.assertIsNone(result[1].laps[1].get_at())
         self.assertEqual({1: 83.0}, {k: t.total_seconds() for k, t in lap_times_by_position(result)[1].items()})
 
-        # Without a session-elapsed time the lap provides no gap value,
-        # and none is fabricated in its place.
         self.assertEqual("missing_own_record",
                          gap_observations(result[1], result, ahead=True)[0].reason)
 
@@ -318,9 +313,7 @@ class Race(unittest.TestCase):
         reasons = [item.reason for item in gap_observations(result[0], result, ahead=True)]
         self.assertEqual(["missing_own_record", "no_preceding_position", "missing_own_record"], reasons)
 
-    def test_laptime_graph_keeps_original_complete_lap_target(self):
-        """R-07 keeps plotting only fully recorded laps, even when the
-        adapter now retains laps that miss only a non-identifier value."""
+    def test_laptime_graph_omits_laps_without_session_elapsed_time(self):
         fixture_laps = pandas.DataFrame({
             "DriverNumber": ["1", "1", "1"],
             "Driver": ["Max", "Max", "Max"],

@@ -156,19 +156,18 @@ def make_telemetry_comparison(
         for index in trace_groups[tab_index]:
             visible[index] = True
         values = values_by_tab[tab_index]
-        if step:  # Gear: one integer tick per gear up to the observed maximum.
+        if step:
             maximum = int(max(values, default=axis["fallback"]))
             axis_range, ticks = [-0.5, maximum + 0.5], list(range(maximum + 1))
-        elif "range" in axis:  # Fixed axes: throttle and brake.
+        elif "range" in axis:
             axis_range, ticks = axis["range"], axis.get("ticks")
-        elif values:  # Data-driven axes wrap the observed values with padding.
+        elif values:
             low, high = min(values), max(values)
             padding = max((high - low) * 0.02, abs(high) * 0.01, 0.01)
             axis_range, ticks = [low - padding, high + padding], None
-        else:  # Missing data: show the tab's placeholder range.
+        else:
             axis_range, ticks = axis["empty"], None
-        # Reset the whole axis state on every switch: "auto" plus the null
-        # tick properties undo the array ticks of the previously shown tab.
+        # Reset axis state on each switch so array ticks do not leak between tabs.
         layout_update = {
             "title.text": label if values else f"{label}（欠測）",
             "yaxis.title.text": axis_label,
@@ -275,6 +274,5 @@ def make_track_map_comparison(session: Any) -> go.Figure:
     return figure
 
 
-# Backward-compatible names used by the qualifying entry point.
 make_qualifying_telemetry = make_telemetry_comparison
 make_qualifying_track_map = make_track_map_comparison

@@ -2,7 +2,6 @@ import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 import structlog
 from fastf1.core import Session
-# noinspection PyPackageRequirements
 from opentelemetry import trace
 
 from f1_explorer.visualizations.output import WarningLoggerLike, save_matplotlib

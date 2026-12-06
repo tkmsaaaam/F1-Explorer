@@ -74,6 +74,7 @@ global.setTimeout = () => 1;
 SCRIPT
 Promise.resolve().then(async () => {
   const inputs = controls.querySelectorAll();
+  assert.deepEqual(inputs.map(input => input["aria-label"]), ["Y minimum", "Y maximum"]);
   assert.deepEqual(inputs.map(input => Number(input.value)), [...figure.layout.yaxis.range].sort((a,b)=>a-b));
   inputs[0].value = "10";
   inputs[1].value = "30";

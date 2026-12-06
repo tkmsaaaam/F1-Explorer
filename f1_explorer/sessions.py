@@ -31,7 +31,7 @@ SESSION_TABLE = {
     "R": SessionDefinition("Race", SessionCategory.Race, "analyze_race.py", False),
 }
 
-# FastF1 calls the 2023 sprint qualifying session "Sprint Shootout" ("SS").
+# FastF1 expects "SS" for sprint qualifying in 2023.
 _FASTF1_IDENTIFIER_OVERRIDES = {(2023, "SQ"): "SS"}
 
 

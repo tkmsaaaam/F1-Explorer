@@ -11,7 +11,6 @@ from typing import Any, Mapping, Sequence, TYPE_CHECKING
 import fastf1
 import structlog
 from f1_explorer.sessions import SessionCategory, SESSION_TABLE
-# noinspection PyPackageRequirements
 from opentelemetry import trace
 
 if TYPE_CHECKING:
@@ -124,9 +123,6 @@ def load_config() -> Config:
     if config is None:
         raise Exception("Config must be provided")
     validate_config(config)
-    # Older sample files use lower-case keys while the original loader only
-    # accepted the title-cased spelling.  Accept both spellings so a config
-    # can be migrated incrementally without losing user settings.
     separator = legacy_separator(config)
     corners = config.get('Corners', config.get('corners', {}))
     comparison = config.get('Comparison', config.get('comparison', []))
@@ -161,7 +157,6 @@ def log() -> structlog.stdlib.BoundLogger:
         ]
     )
     logging.getLogger('choreographer').setLevel(level if level is not None else logging.WARNING)
-    # noinspection SpellCheckingInspection
     logging.getLogger('fastf1').setLevel(level if level is not None else logging.WARNING)
     logging.getLogger('kaleido').setLevel(level if level is not None else logging.WARNING)
     return structlog.get_logger(__name__)

@@ -249,7 +249,6 @@ def _index_entries(index: Any) -> tuple[list[Any], bool] | None:
     if isinstance(index, Mapping):
         nested = index.get("Meetings", index.get("meetings"))
     if nested is None:
-        # Older variants wrap the meeting list one level deeper.
         for candidate in _walk_dicts(index):
             value = candidate.get("Meetings", candidate.get("meetings"))
             if isinstance(value, list):
@@ -413,8 +412,7 @@ class StaticArchiveClient:
         season_index = self._json(season_url)
         session_path = _find_session_path(season_index, session)
         if session_path is None:
-            # FastF1's path is a useful compatibility fallback for indexes that
-            # omit old meetings, while still using the static archive stream.
+            # FastF1's path can locate the static stream when the index omits a meeting.
             session_path = getattr(session, "api_path", None)
         if not session_path:
             raise SeparatorEstimationError(
@@ -1069,8 +1067,7 @@ def estimate_separator_distances(
                     SeparatorBoundary(distance, int(pair[0]), int(pair[1]))
                 )
             except (TypeError, ValueError):
-                # Non-numeric archive keys remain usable through the legacy
-                # distance output, but cannot be persisted as structured IDs.
+                # Non-numeric archive keys supply distances without structured IDs.
                 pass
     if len(values) == 0:
         raise SeparatorEstimationError("not enough valid sector/segment samples")
@@ -1288,7 +1285,6 @@ def _separator_maps(config: Mapping[str, Any]) -> list[Mapping[str | int, Any]]:
     maps = []
     for key in (
         "separators", "Separators", "auto_separators", "AutoSeparators",
-        # Accept a scoped object under the singular legacy spelling too.
         "separator", "Separator",
     ):
         value = config.get(key)

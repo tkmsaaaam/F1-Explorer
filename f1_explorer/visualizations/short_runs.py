@@ -13,7 +13,6 @@ import plotly.express as px
 import plotly.graph_objects as go
 import structlog
 from fastf1.core import Session, Lap, Laps, Telemetry
-# noinspection PyPackageRequirements
 from opentelemetry import trace
 
 from f1_explorer.telemetry import lap_telemetry_without_driver_ahead

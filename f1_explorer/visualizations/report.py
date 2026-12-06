@@ -1,8 +1,8 @@
 """Generate a self-contained, offline HTML report for one session.
 
-Plotly figures are captured without requiring PNG files for
-interactive rendering and static images are embedded. Fresh analysis runs do
-not scan old outputs; an explicit rebuild can still import declared PNGs.
+Plotly figures are captured for interactive rendering, and static images are
+embedded. Fresh reports use registered outputs. Rebuilds can include declared
+PNG files.
 """
 
 from __future__ import annotations

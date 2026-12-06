@@ -104,9 +104,7 @@ def embed_matplotlib(fig: Figure) -> go.Figure:
         else:
             raise ValueError(f"Unsupported session chart collection: {type(collection).__name__}")
 
-    # R-12 adds one shape and one annotation per lap cell. Figure.add_shape and
-    # add_annotation re-coerce the whole growing layout tuple on every call,
-    # so collect the values and assign both arrays to the layout once.
+    # Assign shapes and annotations together to avoid repeated layout coercion.
     shapes: list[dict[str, object]] = []
     for patch in ax.patches:
         if not isinstance(patch, Rectangle):
