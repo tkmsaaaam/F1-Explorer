@@ -3,7 +3,6 @@ import argparse
 from pathlib import Path
 
 import fastf1
-# noinspection PyPackageRequirements
 from opentelemetry import trace
 
 from f1_explorer import config as config_module

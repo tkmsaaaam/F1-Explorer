@@ -5,7 +5,6 @@ import time
 
 import fastf1
 import plotly.graph_objects as go
-# noinspection PyPackageRequirements
 from opentelemetry import trace
 
 from f1_explorer import config
@@ -180,7 +179,7 @@ def __save_winners(log, start_year: int = 2000, end_year: int = datetime.datetim
 
 def __save_count(log, start_year: int = 2000, end_year: int = datetime.datetime.now().year - 1):
     gp_data = load_gp_data()
-    w: dict[str, dict[int, int]] = {}  # {winner: {year: count}}
+    w: dict[str, dict[int, int]] = {}
     for year, season_winners in gp_data.items():
         y = int(year)
         for gp in season_winners.values():
@@ -220,7 +219,7 @@ def __save_count(log, start_year: int = 2000, end_year: int = datetime.datetime.
 
 def __save_team_count(log, start_year: int = 2000, end_year: int = datetime.datetime.now().year - 1):
     gp_data = load_gp_data()
-    w: dict[str, dict[int, int]] = {}  # {winner: {year: count}}
+    w: dict[str, dict[int, int]] = {}
     for year, season_winners in gp_data.items():
         y = int(year)
         for gp in season_winners.values():

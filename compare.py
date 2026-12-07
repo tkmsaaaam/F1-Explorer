@@ -9,7 +9,6 @@ import plotly.graph_objects as go
 import structlog
 from fastf1.core import Lap, Session
 from fastf1.mvapi import CircuitInfo
-# noinspection PyPackageRequirements
 from opentelemetry import trace
 from pandas import DataFrame
 
@@ -137,10 +136,10 @@ def plot_throttle_distance(log: structlog.stdlib.BoundLogger, comparison: Compar
 class _SummaryMetric(NamedTuple):
     """One row of the yearly summary table.
 
-    ``wins`` is evaluated as ``wins(current, previous)`` with the legacy
-    polarity untouched: for lap and sector times ``gt`` shades the current
-    cell green when its time is the greater one.  ``None`` keeps the row
-    white, and ``ratio`` rows also emit a ``(%)`` row under the same colors.
+    ``wins`` receives the current and previous values. Lap and sector time
+    rows color the greater time green to match the yearly summary's
+    comparison convention. Metrics without a comparison stay white. Ratio
+    metrics also display the current-to-previous ratio.
     """
     name: str
     value: Callable[[SessionSummary], Any]

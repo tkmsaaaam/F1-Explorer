@@ -12,7 +12,7 @@ from f1_explorer.visualizations import race, weather
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s",  # Log format
+    format="%(asctime)s - %(levelname)s - %(message)s",
     handlers=[
         logging.StreamHandler(),
     ],

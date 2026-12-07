@@ -169,7 +169,6 @@ class Race:
             driver_number = int(driver)
             driver_laps = self._ensure_driver_laps(driver_number)
 
-            # Last lap time
             if 'LastLapTime' in v and 'NumberOfLaps' in v:
                 lap_time: str = v["LastLapTime"]["Value"]
                 if lap_time:
@@ -179,14 +178,12 @@ class Race:
                     lap_number = v["NumberOfLaps"]
                     driver_laps[lap_number] = lap
 
-            # Position
             if 'Position' in v:
                 position = int(v["Position"])
                 if len(driver_laps) == 0:
                     driver_laps[0] = Lap()
                 self.get_max_lap(driver_number).set_position(position)
 
-            # Gap to leader
             if 'GapToLeader' in v:
                 gap = v["GapToLeader"]
                 if 'L' not in gap:
@@ -194,7 +191,6 @@ class Race:
                         driver_laps[0] = Lap()
                     self.get_max_lap(driver_number).set_gap_to_top(str_to_seconds(gap.replace("+", "")))
 
-            # Interval to position ahead
             if 'IntervalToPositionAhead' in v:
                 iva = v["IntervalToPositionAhead"].get("Value") if isinstance(v["IntervalToPositionAhead"],
                                                                               dict) else None
@@ -220,10 +216,8 @@ class Race:
             driver_laps = self._ensure_driver_laps(driver_number)
             s = self._ensure_driver_stints(driver_number)
 
-            # stints as dict
             if isinstance(stints, dict):
                 for stint_no, stint in stints.items():
-                    # lap info
                     if 'LapTime' in stint and 'LapNumber' in stint:
                         lap_number = stint["LapNumber"]
                         if lap_number not in driver_laps:
@@ -232,7 +226,6 @@ class Race:
                                 lap.set_position(self.get_max_lap(driver_number).get_position())
                             driver_laps[lap_number] = lap
 
-                    # stint meta
                     stint_number = int(stint_no)
                     if stint_number not in s:
                         s[stint_number] = Stint()
@@ -245,7 +238,6 @@ class Race:
                     if 'StartLaps' in stint:
                         s[stint_number].set_start_laps(stint['StartLaps'])
 
-            # stints as list (take first)
             elif isinstance(stints, list) and len(stints) > 0:
                 stint_number = max(s.keys()) + 1 if len(s) > 0 else 0
                 stint = stints[0]
@@ -333,14 +325,11 @@ def str_to_seconds(param: str) -> float:
     parts = param.split(":")
 
     if len(parts) == 1:
-        # "SSS.sss"
         return float(parts[0])
     elif len(parts) == 2:
-        # "MM:SS.sss"
         minutes, seconds = parts
         return int(minutes) * 60 + float(seconds)
     elif len(parts) == 3:
-        # "HH:MM:SS.sss"
         hours, minutes, seconds = parts
         return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
     else:
@@ -358,7 +347,6 @@ def to_json_style(s: str) -> str:
     Returns:
         String normalized to JSON-compatible syntax.
     """
-    # normalize to JSON-friendly style: single->double quotes and lowercase booleans
     return s.replace("'", '"').replace('True', 'true').replace('False', 'false')
 
 
@@ -421,10 +409,9 @@ def __main():
 
     race = Race(Config(log, str(logs_path)))
 
-    start = 0  # 最初に読み込んだ行数
-    prev_start = -1  # 直前の読み込み行数（初期値は不一致にしておく）
+    start = 0
+    prev_start = -1
 
-    # determine source file path: if FileName already contains live/data/source or is absolute, use as-is
     fname = config.get('FileName', '')
     if os.path.isabs(fname) or fname.startswith('live/') or 'live/data/source' in fname:
         source_path = Path(fname)
@@ -434,16 +421,15 @@ def __main():
     while True:
         with source_path.open('r', encoding='utf-8') as f:
             lines = f.readlines()
-            new_lines = lines[start:]  # 新しい行だけ取得
+            new_lines = lines[start:]
 
             for line in new_lines:
                 line = line.strip()
                 if line:
                     race.handle(line)
 
-            prev_start, start = start, len(lines)  # 前回のstartを保存し、今回のstartを更新
+            prev_start, start = start, len(lines)
 
-        # ファイルが更新されていた場合のみplotを実行
         if start != prev_start:
             order = sorted(
                 race.get_laptime_map().keys(),

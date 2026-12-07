@@ -1,6 +1,6 @@
 coverage==7.17.3 # https://pypi.org/project/coverage/
 fastf1==3.9.2 # https://pypi.org/project/fastf1/
-kaleido==1.5.1 # https://pypi.org/project/kaleido/
+kaleido==1.5.2 # https://pypi.org/project/kaleido/
 matplotlib==3.11.2 # https://pypi.org/project/matplotlib/
 numpy==2.5.5 # https://pypi.org/project/numpy/
 opentelemetry-api==1.45.2 # https://pypi.org/project/opentelemetry-api/

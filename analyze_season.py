@@ -13,7 +13,6 @@ from fastf1.core import DriverResult
 from fastf1.events import EventSchedule
 from fastf1.exceptions import DataNotLoadedError
 from fastf1.ergast import Ergast
-# noinspection PyPackageRequirements
 from opentelemetry import trace
 
 from f1_explorer import constants

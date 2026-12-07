@@ -9,4 +9,7 @@ reports
 live
 tmp
 .venv
-**.pyc
+
+.pytest_cache/
+__pycache__/
+*.pyc

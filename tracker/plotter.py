@@ -13,7 +13,7 @@ from tracker.domain.weather import Weather
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s",  # Log format
+    format="%(asctime)s - %(levelname)s - %(message)s",
     handlers=[
         logging.StreamHandler(),
     ],
@@ -196,21 +196,21 @@ def plot_laptime_diff(dicts: dict[int, dict[int, Lap]], order: list[int], filena
         for i in range(max_lap_key, 1, -1):
             if i not in data or i - 1 not in data:
                 lap_times.append('---')
-                colors.append('#808080')  # gray
+                colors.append('#808080')
                 continue
             diff = data[i].get_time() - data[i - 1].get_time()
             if diff < -10 or diff > 10:
                 lap_times.append("{:.3f}".format(diff))
-                colors.append('#808080')  # gray
+                colors.append('#808080')
             elif diff > 0.1:
                 lap_times.append("{:.3f}".format(diff))
-                colors.append('#FF8488')  # light red
+                colors.append('#FF8488')
             elif diff < -0.1:
                 lap_times.append("{:.3f}".format(diff))
-                colors.append('#ADD8E6')  # light blue
+                colors.append('#ADD8E6')
             else:
                 lap_times.append("{:.3f}".format(diff))
-                colors.append('#ffffff')  # white
+                colors.append('#ffffff')
         data_rows.append(lap_times)
         fill_colors.append(colors)
     fig = graph_objects.Figure(data=[graph_objects.Table(
