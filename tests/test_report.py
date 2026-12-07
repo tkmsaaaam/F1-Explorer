@@ -16,7 +16,14 @@ from f1_explorer.visualizations.domain.driver import Driver
 from f1_explorer.visualizations.domain.long_run import LongRunDecision
 from f1_explorer.visualizations.report import SessionReport, _render_template, current_report
 from f1_explorer.visualizations.qualifying_layout import QUALIFYING_SECTIONS, organize_qualifying_report_html
-from f1_explorer.visualizations.report_layout import PRACTICE_SECTIONS, RACE_SECTIONS, organize_session_report_html
+from f1_explorer.visualizations.report_layout import (
+    LayoutItem,
+    LayoutSection,
+    PRACTICE_SECTIONS,
+    RACE_SECTIONS,
+    organize_session_report_html,
+    render_spec_sections,
+)
 from unittest.mock import MagicMock, patch
 from f1_explorer.visualizations.output import save_matplotlib, save_plotly
 
@@ -562,6 +569,24 @@ class SessionReportTest(unittest.TestCase):
                     html = report.write().read_text()
                     css = "plotly-container table" if trace_type == "table" else "plotly-container"
                     self.assertIn(f'class="{css}" data-plotly-source=', html)
+
+    def test_spec_sections_consume_declared_slots(self) -> None:
+        sections = (
+            LayoutSection("first", "1. First", (LayoutItem("shared", "Shared"),)),
+            LayoutSection("second", "2. Second", (LayoutItem("shared", "Shared again"),)),
+        )
+        rendered = []
+
+        def render_card(card: str, heading: str, anchor: str) -> str:
+            rendered.append((card, anchor))
+            return f'<article id="{anchor}">{card}</article>'
+
+        nav, body = render_spec_sections("Q", sections, {"shared": [("card", "card")]}, render_card)
+
+        self.assertEqual(rendered, [("card", "q-01")])
+        self.assertIn('<a href="#first">', nav)
+        self.assertIn('<a href="#q-01">', body)
+        self.assertEqual(body.count("<article"), 1)
 
 
 if __name__ == "__main__":

@@ -259,7 +259,8 @@ def render_spec_sections(
         links: list[str] = []
         for item in section.items:
             item_number += 1
-            entries = groups.get(item.key, [])
+            # Consume the slot so a key declared twice cannot render a card twice.
+            entries = groups.pop(item.key, [])
             if prefix == "P" and item.key in _RESERVED_PRACTICE_KEYS:
                 continue
             if item.key == LONG_RUN_KEY:
