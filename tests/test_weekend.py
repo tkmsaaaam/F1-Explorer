@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pandas as pd
 import pytest
@@ -20,12 +18,12 @@ def _session(name="Practice 1", status="Finished", root=None):
     return session
 
 
-def _aggregate(complete=True, inputs="inputs") -> weekend.TyreAggregate:
+def _aggregate(complete=True) -> weekend.TyreAggregate:
     return {
         "drivers": {"AAA": {"Sessions": ["FP1"], "Compounds": ["SOFT"]}},
         "order": ["AAA"], "figure_names": ["AAA"], "sprint": False,
         "event": {"year": 2026, "round": 13, "location": "Baku"},
-        "complete": complete, "inputs": inputs,
+        "complete": complete,
         "session_signatures": {"FP1": "session"},
     }
 
@@ -61,98 +59,31 @@ class _FakeLaps:
         return self.frame[self.frame["Driver"] == driver]
 
 
-def test_input_signature_uses_fastf1_public_cache_info_and_event_api_path(tmp_path: Path) -> None:
-    event_dir = tmp_path / "2026" / "some-event"
-    event_dir.mkdir(parents=True)
-    (event_dir / "fp1.ff1pkl").write_bytes(b"fp1")
-    (event_dir / "q.ff1pkl").write_bytes(b"qualifying")
-    (event_dir / "unrelated.sqlite").write_bytes(b"ignore")
-    session = _session()
-    session.api_path = "/static/2026/some-event/session/"
-    with patch.object(weekend.fastf1.Cache, "get_cache_info", return_value=(str(tmp_path), 100)):
-        signature = weekend._input_signature(2026, 13, session)
-        assert signature is not None
-        before = signature
-        (event_dir / "q.ff1pkl").write_bytes(b"changed-size")
-        assert weekend._input_signature(2026, 13, session) != before
-        assert weekend._input_signature(2026, 13, None) is None
+class _FakeEvent(dict):
+    def __init__(self, sessions):
+        sessions = list(sessions)
+        super().__init__(year=2026, RoundNumber=13, Location="Baku",
+                         EventFormat="conventional",
+                         **{f"Session{slot}": name for slot, name in enumerate(sessions, 1)})
+        self.sessions = sessions
+        self.year = 2026
+        self.RoundNumber = 13
+        self.Location = "Baku"
+        self.EventFormat = "conventional"
+
+    def get_session(self, slot):
+        return self.sessions[slot - 1]
 
 
-def test_cache_hit_reuses_completed_snapshot_without_reload(monkeypatch, tmp_path: Path) -> None:
-    session = _session()
-    session.name = "Practice 1"
-    session.drivers = []
-    session.results = SimpleNamespace(Abbreviation=[])
-    monkeypatch.setenv("F1_WEEKEND_TYRE_CACHE", str(tmp_path))
-    fingerprint = {"fingerprint": "source", "environment": "deps", "settings": "settings", "inputs": "inputs"}
-    monkeypatch.setattr(weekend, "_cache_fingerprint", lambda *args: fingerprint)
-    monkeypatch.setattr(weekend, "_read_cache", lambda *args: _aggregate())
-    monkeypatch.setattr(weekend, "aggregate_tyres", Mock(side_effect=AssertionError("unexpected recompute")))
-    monkeypatch.setattr(weekend, "_loaded_session_signature", lambda *args: "session")
-    assert weekend._batch_cached_aggregate(2026, 13, Mock(), session) == _aggregate()
-
-
-def test_cache_miss_writes_only_finished_stable_aggregate(monkeypatch, tmp_path: Path) -> None:
-    session = _session()
-    monkeypatch.setenv("F1_WEEKEND_TYRE_CACHE", str(tmp_path))
-    fingerprint = {"fingerprint": "source", "environment": "deps", "settings": "settings", "inputs": "inputs"}
-    monkeypatch.setattr(weekend, "_cache_fingerprint", lambda *args: fingerprint)
-    monkeypatch.setattr(weekend, "_read_cache", lambda *args: None)
-    monkeypatch.setattr(weekend, "aggregate_tyres", lambda *args, **kwargs: _aggregate())
-    write = Mock()
-    monkeypatch.setattr(weekend, "_write_cache", write)
-    assert weekend._batch_cached_aggregate(2026, 13, Mock(), session) == _aggregate()
-    write.assert_called_once()
-
-    write.reset_mock()
-    monkeypatch.setattr(weekend, "aggregate_tyres", lambda *args, **kwargs: _aggregate(complete=False))
-    weekend._batch_cached_aggregate(2026, 13, Mock(), session)
-    write.assert_not_called()
-
-
-@pytest.mark.parametrize(
-    ("initial_files", "final_files", "should_write"),
-    [
-        ([['old.ff1pkl', 10, 1]], [['old.ff1pkl', 10, 1], ['new.ff1pkl', 20, 2]], True),
-        ([['old.ff1pkl', 10, 1]], [['old.ff1pkl', 11, 3]], False),
-        ([['old.ff1pkl', 10, 1]], [], False),
-    ],
-)
-def test_cache_write_allows_new_files_but_rejects_changed_or_missing_inputs(
-    monkeypatch, tmp_path: Path, initial_files, final_files, should_write
-) -> None:
-    monkeypatch.setenv("F1_WEEKEND_TYRE_CACHE", str(tmp_path))
-    initial = {"fingerprint": "src", "environment": "deps", "settings": "cfg",
-               "inputs": "initial", "input_files": initial_files}
-    final = {"fingerprint": "src", "environment": "deps", "settings": "cfg",
-             "inputs": "final", "input_files": final_files}
-    fingerprints = iter([initial, final, final])
-    monkeypatch.setattr(weekend, "_cache_fingerprint", lambda *args: next(fingerprints))
-    monkeypatch.setattr(weekend, "_read_cache", lambda *args: None)
-    aggregate = _aggregate(inputs="final")
-    monkeypatch.setattr(weekend, "aggregate_tyres", lambda *args, **kwargs: aggregate)
-    write = Mock()
-    monkeypatch.setattr(weekend, "_write_cache", write)
-
-    weekend._batch_cached_aggregate(2026, 13, Mock(), _session())
-
-    assert write.called is should_write
-
-
-def test_cache_hit_recomputes_when_loaded_session_changed(monkeypatch, tmp_path: Path) -> None:
-    session = _session()
-    session.name = "Practice 1"
-    monkeypatch.setenv("F1_WEEKEND_TYRE_CACHE", str(tmp_path))
-    fingerprint = {"fingerprint": "source", "environment": "deps", "settings": "settings", "inputs": "inputs"}
-    monkeypatch.setattr(weekend, "_cache_fingerprint", lambda *args: fingerprint)
-    monkeypatch.setattr(weekend, "_read_cache", lambda *args: _aggregate())
-    monkeypatch.setattr(weekend, "_loaded_session_signature", lambda *args: "changed")
-    recomputed = _aggregate()
-    aggregate = Mock(return_value=recomputed)
-    monkeypatch.setattr(weekend, "aggregate_tyres", aggregate)
-    monkeypatch.setattr(weekend, "_write_cache", Mock())
-    assert weekend._batch_cached_aggregate(2026, 13, Mock(), session) == recomputed
-    aggregate.assert_called_once()
+def _snapshot_session(name="Practice 1", *, rows=None, results=("AAA",), session_names=("Practice 1",)):
+    session = _FakeWeekendSession(name, abbreviations=results)
+    event = _FakeEvent(session_names)
+    event.sessions = [session if scheduled_name == name else None for scheduled_name in session_names]
+    session.event = event
+    if rows is not None:
+        session.drivers = list(dict.fromkeys(row[0] for row in rows))
+        session.laps = _FakeLaps(pd.DataFrame(rows, columns=["Driver", "FreshTyre", "Stint", "Compound"]))
+    return session
 
 
 def test_figure_reuses_captured_driver_column_order() -> None:
@@ -163,64 +94,113 @@ def test_figure_reuses_captured_driver_column_order() -> None:
     assert list(figure.data[0].header.values) == ["AAA", "BBB"]
 
 
-def test_aggregate_reuses_current_session_skips_future_and_requires_completed_race(monkeypatch) -> None:
+def test_tyre_snapshot_reuses_current_session_skips_future_and_loads_started_siblings() -> None:
     current = _FakeWeekendSession("Practice 1")
     future = _FakeWeekendSession("Practice 2", date=weekend.datetime.datetime(2027, 1, 1),
                                  abbreviations=("AAA", "BBB"))
     qualifying = _FakeWeekendSession("Qualifying", abbreviations=("AAA", "BBB"))
     race = _FakeWeekendSession("Race", status="Started", abbreviations=("AAA",))
-    lookup = {"FP2": future, "Q": qualifying, "R": race}
+    event = _FakeEvent(["Practice 1", "Practice 2", "Qualifying", "Race"])
+    event.sessions = [current, future, qualifying, race]
+    current.event = event
 
-    def get_session(year, round_number, name):
-        try:
-            return lookup[name]
-        except KeyError as error:
-            raise ValueError("session unavailable") from error
-
-    monkeypatch.setattr(weekend.fastf1, "get_session", get_session)
-    monkeypatch.setattr(weekend, "_input_signature", lambda *args: "files")
-    aggregate = weekend.aggregate_tyres(2026, 13, Mock(), current_session=current)
-    assert aggregate is not None
-    assert aggregate["complete"] is False
+    snapshot = weekend.collect_tyre_snapshot(current, Mock())
+    assert snapshot.aggregate is not None
+    assert snapshot.aggregate["complete"] is False
+    assert snapshot.fingerprint is not None
     assert current.load_count == 0
     assert future.load_count == 0
     assert qualifying.load_count == 1
     assert race.load_count == 1
-    assert "BBB" in aggregate["drivers"]
+    assert "BBB" in snapshot.aggregate["drivers"]
 
 
-def test_incomplete_real_aggregate_does_not_write_batch_cache(monkeypatch, tmp_path: Path) -> None:
-    current = _FakeWeekendSession("Practice 1")
-    race = _FakeWeekendSession("Race", status="Started")
-    monkeypatch.setattr(weekend.fastf1, "get_session", lambda year, rnd, name:
-                        race if name == "R" else (_ for _ in ()).throw(ValueError("absent")))
-    monkeypatch.setattr(weekend, "_input_signature", lambda *args: "files")
-    monkeypatch.setenv("F1_WEEKEND_TYRE_CACHE", str(tmp_path))
-    fingerprint = {"fingerprint": "source", "environment": "deps", "settings": "settings", "inputs": "files"}
-    monkeypatch.setattr(weekend, "_cache_fingerprint", lambda *args: fingerprint)
-    monkeypatch.setattr(weekend, "_read_cache", lambda *args: None)
-    write = Mock()
-    monkeypatch.setattr(weekend, "_write_cache", write)
-    aggregate = weekend._batch_cached_aggregate(2026, 13, Mock(), current)
-    assert aggregate is not None and aggregate["complete"] is False
-    write.assert_not_called()
+def test_tyre_snapshot_fingerprint_changes_for_compound_correction_at_same_count() -> None:
+    rows = [("AAA", True, 1, "SOFT")]
+    session = _snapshot_session(rows=rows)
+    before = weekend.collect_tyre_snapshot(session, Mock())
+    session.laps = _FakeLaps(pd.DataFrame(
+        [("AAA", True, 1, "HARD")], columns=["Driver", "FreshTyre", "Stint", "Compound"]
+    ))
+    after = weekend.collect_tyre_snapshot(session, Mock())
+    assert before.fingerprint is not None
+    assert after.fingerprint is not None
+    assert before.fingerprint != after.fingerprint
 
 
-def test_cache_read_rejects_corrupt_and_wrong_version(tmp_path: Path) -> None:
-    path = tmp_path / "cache.json"
-    fingerprint = {"x": 1}
-    path.write_text("[]", encoding="utf-8")
-    assert weekend._read_cache(path, fingerprint) is None
-    path.write_text(json.dumps({"schema": 999, "fingerprint": fingerprint, "aggregate": _aggregate()}), encoding="utf-8")
-    assert weekend._read_cache(path, fingerprint) is None
-    path.write_text(json.dumps({"schema": weekend._CACHE_SCHEMA, "fingerprint": fingerprint,
-                                "aggregate": _aggregate()}), encoding="utf-8")
-    assert weekend._read_cache(path, fingerprint) == _aggregate()
-    malformed = _aggregate()
-    malformed["event"] = {"year": "2026", "round": 13, "location": "Baku"}
-    path.write_text(json.dumps({"schema": weekend._CACHE_SCHEMA, "fingerprint": fingerprint,
-                                "aggregate": malformed}), encoding="utf-8")
-    assert weekend._read_cache(path, fingerprint) is None
+def test_tyre_snapshot_fingerprint_changes_when_driver_column_order_changes() -> None:
+    session = _snapshot_session(rows=[("AAA", True, 1, "SOFT"), ("BBB", True, 1, "HARD")],
+                                results=("AAA", "BBB"))
+    before = weekend.collect_tyre_snapshot(session, Mock())
+    session.results = SimpleNamespace(Abbreviation=["BBB", "AAA"])
+    after = weekend.collect_tyre_snapshot(session, Mock())
+    assert before.aggregate is not None and after.aggregate is not None
+    assert before.aggregate["figure_names"] == ["AAA", "BBB"]
+    assert after.aggregate["figure_names"] == ["BBB", "AAA"]
+    assert before.fingerprint != after.fingerprint
+
+
+def test_tyre_snapshot_uses_deterministic_fallback_driver_order() -> None:
+    session = _snapshot_session(rows=[("ZZZ", True, 1, "HARD"), ("BBB", True, 1, "SOFT"),
+                                      ("AAA", True, 1, "MEDIUM")],
+                                results=("AAA",))
+    snapshot = weekend.collect_tyre_snapshot(session, Mock())
+    assert snapshot.aggregate is not None
+    assert snapshot.aggregate["figure_names"] == ["AAA", "ZZZ", "BBB"]
+    assert list(weekend.make_tyre_figure(snapshot.aggregate).data[0].header.values) == ["AAA", "ZZZ", "BBB"]
+
+
+def test_tyre_snapshot_fingerprint_tracks_compound_allocation(monkeypatch) -> None:
+    session = _snapshot_session(rows=[("AAA", True, 1, "SOFT")])
+    before = weekend.collect_tyre_snapshot(session, Mock())
+    monkeypatch.setattr(weekend.constants, "compound_counts", {**weekend.constants.compound_counts, "SOFT": 9})
+    after = weekend.collect_tyre_snapshot(session, Mock())
+    assert before.fingerprint is not None and after.fingerprint is not None
+    assert before.fingerprint != after.fingerprint
+
+
+def test_tyre_snapshot_distinguishes_known_empty_from_failed_started_session() -> None:
+    current = _snapshot_session(rows=[], results=(), session_names=("Practice 1", "Qualifying"))
+    sibling = _snapshot_session("Qualifying", rows=[], results=(), session_names=("Practice 1", "Qualifying"))
+    sibling.event = current.event
+    # The scheduled qualifying session has started and loaded successfully, but has no tyre records.
+    current.event.sessions[1] = sibling
+    known_empty = weekend.collect_tyre_snapshot(current, Mock())
+    assert known_empty.aggregate is None
+    assert known_empty.fingerprint is not None
+
+    def fail_load(**kwargs):
+        raise RuntimeError("partial load")
+
+    sibling.load = fail_load
+    unknown = weekend.collect_tyre_snapshot(current, Mock())
+    assert unknown.aggregate is None
+    assert unknown.fingerprint is None
+
+
+def test_tyre_snapshot_discovers_sprint_schedule_slots() -> None:
+    names = ("Practice 1", "Sprint Qualifying", "Sprint", "Qualifying", "Race")
+    sessions = {name: _FakeWeekendSession(name) for name in names}
+    current = sessions["Sprint Qualifying"]
+    event = _FakeEvent(names)
+    event.EventFormat = "sprint_qualifying"
+    event["EventFormat"] = "sprint_qualifying"
+    event.sessions = [sessions[name] for name in names]
+    for session in sessions.values():
+        session.event = event
+
+    snapshot = weekend.collect_tyre_snapshot(current, Mock())
+    assert snapshot.aggregate is not None
+    assert snapshot.fingerprint is not None
+    assert set(snapshot.aggregate["session_signatures"]) == {"FP1", "SQ", "S", "Q", "R"}
+    assert snapshot.aggregate["sprint"] is True
+
+
+def test_tyre_snapshot_requires_recognized_schedule_slots() -> None:
+    current = _snapshot_session(session_names=("Practice 1", "Warm Up"))
+    snapshot = weekend.collect_tyre_snapshot(current, Mock())
+    assert snapshot.aggregate is not None
+    assert snapshot.fingerprint is None
 
 
 @pytest.mark.parametrize(
@@ -238,63 +218,6 @@ def test_finished_status_requires_latest_terminal_evidence(statuses, complete) -
     session = _session()
     session.session_status = pd.DataFrame({"Status": statuses})
     assert weekend._session_is_complete(session) is complete
-
-
-def test_cache_write_failure_is_nonfatal(tmp_path: Path) -> None:
-    blocked_parent = tmp_path / "file"
-    blocked_parent.write_text("not a directory", encoding="utf-8")
-    weekend._write_cache(blocked_parent / "cache.json", {"x": 1}, _aggregate())
-
-
-def test_cache_fingerprint_invalidates_source_dependency_settings_and_inputs(monkeypatch, tmp_path: Path) -> None:
-    event_dir = tmp_path / "2026" / "event"
-    event_dir.mkdir(parents=True)
-    input_file = event_dir / "session.ff1pkl"
-    input_file.write_bytes(b"input")
-    config_path = tmp_path / "config.json"
-    config_path.write_text(json.dumps({"Year": 2026, "Round": 13, "Session": "FP1",
-                                       "CustomSetting": "a", "separator": [1]}), encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    session = _session()
-    session.api_path = "/static/2026/event/session/"
-    monkeypatch.setattr(weekend.fastf1.Cache, "get_cache_info", lambda: (str(tmp_path), 5))
-    fingerprint_state = {"source": "source-a", "environment": "deps-a"}
-    monkeypatch.setattr(
-        "f1_explorer.analysis_state.build_fingerprint",
-        lambda *args: SimpleNamespace(source_hash=fingerprint_state["source"],
-                                      environment_hash=fingerprint_state["environment"]),
-    )
-    original = weekend._cache_fingerprint(2026, 13, session)
-    assert original is not None
-    fingerprint_state["source"] = "source-b"
-    assert weekend._cache_fingerprint(2026, 13, session) != original
-    fingerprint_state["source"] = "source-a"
-    fingerprint_state["environment"] = "deps-b"
-    assert weekend._cache_fingerprint(2026, 13, session) != original
-    fingerprint_state["environment"] = "deps-a"
-    config_path.write_text(json.dumps({"Year": 2026, "Round": 13, "Session": "Q",
-                                       "CustomSetting": "b", "separator": [99]}), encoding="utf-8")
-    assert weekend._cache_fingerprint(2026, 13, session) != original
-    config_path.write_text(json.dumps({"Year": 2026, "Round": 13, "Session": "Q",
-                                       "CustomSetting": "a", "separator": [99]}), encoding="utf-8")
-    assert weekend._cache_fingerprint(2026, 13, session) == original
-    input_file.write_bytes(b"changed input")
-    assert weekend._cache_fingerprint(2026, 13, session) != original
-
-
-def test_each_plot_call_saves_its_own_report_figure(monkeypatch, tmp_path: Path) -> None:
-    session = _session()
-    aggregate = _aggregate()
-    monkeypatch.delenv("F1_WEEKEND_TYRE_CACHE", raising=False)
-    aggregate_call = Mock(return_value=aggregate)
-    monkeypatch.setattr(weekend, "aggregate_tyres", aggregate_call)
-    saved = []
-    monkeypatch.setattr(weekend, "save_plotly", lambda figure, path, *args, **kwargs: saved.append((figure, path)))
-    weekend.plot_tyre(2026, 13, Mock(), output_dir=tmp_path, current_session=session)
-    weekend.plot_tyre(2026, 13, Mock(), output_dir=tmp_path, current_session=session)
-    assert len(saved) == 2
-    assert [path for _, path in saved] == [tmp_path / "tyres.png"] * 2
-    assert saved[0][0].to_json() == saved[1][0].to_json()
 
 
 @pytest.mark.parametrize(
@@ -332,7 +255,7 @@ def test_each_plot_call_saves_its_own_report_figure(monkeypatch, tmp_path: Path)
         ),
     ],
 )
-def test_fresh_tyre_requires_explicit_true(monkeypatch, flags, stints, compounds, expected_rows):
+def test_fresh_tyre_requires_explicit_true(flags, stints, compounds, expected_rows):
     frame = pd.DataFrame({
         "Driver": ["AAA"] * len(flags), "FreshTyre": flags,
         "Stint": stints, "Compound": compounds,
@@ -343,19 +266,17 @@ def test_fresh_tyre_requires_explicit_true(monkeypatch, flags, stints, compounds
         "Stint": [stint for stint, _compound in expected_rows],
         "Compound": [compound for _stint, compound in expected_rows],
     })
-    session = _FakeWeekendSession("Practice 1")
-    session.laps = _FakeLaps(frame)
-    canonical_session = _FakeWeekendSession("Practice 1")
-    canonical_session.laps = _FakeLaps(canonical)
+    session = _snapshot_session(rows=[
+        ("AAA", flag, stint, compound)
+        for flag, stint, compound in zip(flags, stints, compounds)
+    ])
+    canonical_session = _snapshot_session(rows=[
+        ("AAA", True, stint, compound) for stint, compound in expected_rows
+    ])
     assert (weekend._loaded_session_signature(session)
             == weekend._loaded_session_signature(canonical_session))
 
-    def unavailable(*args):
-        raise ValueError("unavailable")
-
-    monkeypatch.setattr(weekend.fastf1, "get_session", unavailable)
-    monkeypatch.setattr(weekend, "_input_signature", lambda *args: "files")
-    aggregate = weekend.aggregate_tyres(2026, 13, Mock(), current_session=session)
+    aggregate = weekend.collect_tyre_snapshot(session, Mock()).aggregate
     if not expected_rows:
         assert aggregate is None
     else:

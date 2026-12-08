@@ -7,7 +7,7 @@ from opentelemetry import trace
 
 from f1_explorer.circuit import circuit_info_or_none as _circuit_info_or_none
 from f1_explorer import config as config_module
-from f1_explorer.visualizations import run_volume, segment_analysis, short_runs, weather, weekend
+from f1_explorer.visualizations import run_volume, segment_analysis, short_runs, weather
 from f1_explorer.visualizations.qualifying_telemetry import make_qualifying_telemetry, make_qualifying_track_map
 from f1_explorer.visualizations.output import save_plotly
 from f1_explorer.visualizations.qualifying_best import make_qualifying_best
@@ -113,7 +113,6 @@ def _figures(session, config, log, output_dir) -> tuple[Path, ...]:
     )
 
     weather.execute(session, log, base_path)
-    weekend.plot_tyre(config.get_year(), config.get_round(), log, current_session=session)
     return ()
 
 

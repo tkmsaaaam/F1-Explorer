@@ -2,13 +2,16 @@
 
 import datetime
 import importlib
+import json
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+from fastf1.core import Laps
 import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
@@ -18,7 +21,9 @@ from f1_explorer.config import Config
 from f1_explorer.visualizations.report import current_report
 from f1_explorer.visualizations import report as report_module
 from f1_explorer.visualizations import run_volume
-from f1_explorer.analysis_state import manifest_path, session_is_finished
+from f1_explorer.analysis_state import Fingerprint, manifest_path, session_is_finished
+from f1_explorer.visualizations import weekend
+from f1_explorer.visualizations.output import session_report_dir
 
 
 SESSIONS = [
@@ -53,6 +58,8 @@ def analysis(request, monkeypatch, tmp_path):
     monkeypatch.setattr(session_pipeline, "session_report_dir", lambda session: tmp_path / "report")
     monkeypatch.setattr(session_pipeline, "build_fingerprint", MagicMock())
     monkeypatch.setattr(session_pipeline, "session_input_fingerprint", MagicMock(return_value={"algorithm": "test", "hash": "x"}))
+    monkeypatch.setattr(session_pipeline.weekend, "collect_tyre_snapshot", MagicMock(
+        return_value=weekend.TyreSnapshot(None, "stable-weekend-snapshot")))
     monkeypatch.setattr(session_pipeline, "session_is_finished", MagicMock(return_value=True))
     monkeypatch.setattr(session_pipeline, "should_skip", MagicMock(return_value=False))
     manifest = MagicMock()
@@ -67,7 +74,6 @@ def analysis(request, monkeypatch, tmp_path):
     for function in ("plot_lap_number_by_timing", "plot_laptime", "plot_laptime_by_timing",
                      "plot_laptime_by_lap_number", "plot_pit_time"):
         monkeypatch.setattr(module.run_volume, function, MagicMock())
-    monkeypatch.setattr(module.weekend, "plot_tyre", MagicMock())
     monkeypatch.setattr(module.weather, "execute", MagicMock())
     if category == "race":
         monkeypatch.setattr(module.race, "execute", MagicMock())
@@ -164,6 +170,8 @@ def test_entrypoint_loads_only_after_scheduled_start(monkeypatch, tmp_path, year
     monkeypatch.setattr(session_pipeline, "session_report_dir", lambda session: tmp_path)
     monkeypatch.setattr(session_pipeline, "build_fingerprint", MagicMock())
     monkeypatch.setattr(session_pipeline, "session_input_fingerprint", MagicMock())
+    monkeypatch.setattr(session_pipeline.weekend, "collect_tyre_snapshot",
+                        lambda *args: weekend.TyreSnapshot(None, "stable-weekend-snapshot"))
     monkeypatch.setattr(session_pipeline, "session_is_finished", lambda session: True)
     monkeypatch.setattr(session_pipeline, "should_skip", lambda *args, **kwargs: True)
     monkeypatch.setattr(session_pipeline, "resolve_separators", MagicMock(return_value=SimpleNamespace(
@@ -412,7 +420,8 @@ def test_load_options_and_manifest_outputs_keep_session_contract(analysis):
                      for name in ("timestamp.txt", "race_control.txt", "track_status.txt"))
     assert kwargs["extra_output_paths"] == (png, *logs)
     assert kwargs["required_output_paths"] == (analysis.report.report_dir / "report.html", png, *logs)
-    assert kwargs["session_input"] == {"algorithm": "test", "hash": "x"}
+    assert kwargs["session_input"] == {
+        "algorithm": "test", "hash": "x", "weekend_tyres": "stable-weekend-snapshot"}
 
 
 @pytest.mark.parametrize("force", [False, True])
@@ -421,7 +430,8 @@ def test_reuse_is_checked_after_loading_and_force_is_forwarded(analysis, force):
         analysis.session.load.assert_called_once()
         assert kwargs["force"] is force
         assert kwargs["complete"] is True
-        assert kwargs["session_input"] == {"algorithm": "test", "hash": "x"}
+        assert kwargs["session_input"] == {
+            "algorithm": "test", "hash": "x", "weekend_tyres": "stable-weekend-snapshot"}
         return not force
 
     session_pipeline.should_skip.side_effect = check
@@ -433,6 +443,92 @@ def test_reuse_is_checked_after_loading_and_force_is_forwarded(analysis, force):
     else:
         session_pipeline.SessionReport.assert_not_called()
         analysis.manifest.assert_not_called()
+
+
+def test_practice_reuse_tracks_later_qualifying_tyre_input(monkeypatch, tmp_path):
+    module = importlib.import_module("analyze_practice")
+    config = Config(2026, 13, "FP1", {}, [], [])
+    now = pd.Timestamp.now("UTC").tz_localize(None)
+    schedule = {"Session1": "Practice 1", "Session4": "Qualifying"}
+    event = SimpleNamespace(year=2026, RoundNumber=13, EventName="Test GP", Location="Test",
+                            EventFormat="conventional", get=schedule.get)
+
+    def timed_session(name, date, compound):
+        return SimpleNamespace(
+            name=name, date=date, event=event, drivers=["1"],
+            results=pd.DataFrame({"Abbreviation": ["AAA"]}),
+            laps=Laps({"Driver": ["AAA"], "DriverNumber": ["1"], "FreshTyre": [True],
+                       "Stint": [1], "Compound": [compound]}),
+            session_status=pd.DataFrame({"Status": ["Finished"]}),
+            get_driver=lambda _: SimpleNamespace(Abbreviation="AAA"), load=MagicMock(),
+        )
+
+    fp1 = timed_session("Practice 1", now - datetime.timedelta(days=2), "SOFT")
+    q = timed_session("Qualifying", now + datetime.timedelta(days=1), "HARD")
+    event.get_session = {1: fp1, 4: q}.__getitem__
+    sessions = {"FP1": fp1, "Q": q}
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(module.config_module, "load_config", lambda: config)
+    monkeypatch.setattr(module.config_module, "fast_f1", lambda: None)
+    monkeypatch.setattr(module.config_module, "log", lambda: MagicMock())
+    monkeypatch.setattr(report_module, "_plotly_js", lambda: "")
+    fingerprint = Fingerprint({}, "source", "python", {}, "environment", None, None)
+    monkeypatch.setattr(session_pipeline, "build_fingerprint", lambda *args: fingerprint)
+    monkeypatch.setattr(session_pipeline, "session_input_fingerprint", lambda *args, **kwargs: {
+        "algorithm": "test", "hash": "same-fp1"})
+    monkeypatch.setattr(session_pipeline, "resolve_separators", lambda *args, **kwargs:
+                        SimpleNamespace(separators=[], boundaries=[], pending_save=False, source="saved"))
+    monkeypatch.setattr(session_pipeline, "persist_resolution", MagicMock())
+
+    def get_weekend_session(year, rnd, code):
+        try:
+            return sessions[code]
+        except KeyError as error:
+            raise ValueError("session unavailable") from error
+
+    monkeypatch.setattr(module.fastf1, "get_session", get_weekend_session)
+
+    def write_required_output(*args):
+        report = current_report()
+        png, = report.required_png_paths()
+        png.parent.mkdir(parents=True, exist_ok=True)
+        png.touch()
+        report.record_written_output(png)
+        return ()
+
+    figures = MagicMock(side_effect=write_required_output)
+    monkeypatch.setattr(module, "_figures", figures)
+    report_dir = session_report_dir(fp1)
+    manifest = manifest_path(report_dir)
+
+    def read_tyre_cells():
+        html = (report_dir / "report.html").read_text(encoding="utf-8")
+        assert '[P-27]' in html
+        payload = re.search(r'<script type="application/json" id="figure-data-[^"]*tyres[^"]*">(.*?)</script>', html, re.S)
+        assert payload is not None
+        table, = json.loads(payload[1])["data"]
+        assert table["header"]["values"] == ["AAA"]
+        return table["cells"]["values"][0]
+
+    assert module.main() == 0
+    q.load.assert_not_called()
+    assert read_tyre_cells() == ["0(2)", "0(3)", "1(8)", "0(5)", "0(2)", "FP1"]
+    assert manifest.is_file()
+
+    q.date = now - datetime.timedelta(days=1)
+    assert module.main() == 0
+    assert read_tyre_cells() == ["1(2)", "0(3)", "1(8)", "0(5)", "0(2)", "FP1", "Q"]
+    assert manifest.is_file()
+
+    assert module.main() == 0
+    assert figures.call_count == 2
+    assert q.load.call_count == 2
+
+    q.load.side_effect = RuntimeError("qualifying data unavailable")
+    assert module.main() == 0
+    assert read_tyre_cells() == ["0(2)", "0(3)", "1(8)", "0(5)", "0(2)", "FP1"]
+    assert not manifest.exists()
 
 
 @pytest.mark.parametrize("analysis", SESSIONS[:5], indirect=True)

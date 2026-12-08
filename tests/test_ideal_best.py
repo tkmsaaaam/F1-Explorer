@@ -144,7 +144,6 @@ def test_entrypoint_ideal_best_pair_uses_one_aggregate_for_both_charts(entrypoin
         for name in ('make_qualifying_best', 'make_qualifying_speed',
                      'make_qualifying_telemetry', 'make_qualifying_track_map'):
             monkeypatch.setattr(entrypoint, name, MagicMock())
-    monkeypatch.setattr(entrypoint.weekend, 'plot_tyre', MagicMock())
     monkeypatch.setattr(entrypoint.weather, 'execute', MagicMock())
 
     saved = []

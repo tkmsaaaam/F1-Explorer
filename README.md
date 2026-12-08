@@ -280,13 +280,6 @@ job by default. `--fail-fast` stops at the first failure. Normal skips count as
 successful jobs. In either case, the original session selection is restored
 unless `--keep-last-config` is specified.
 
-Within one batch, completed weekends can reuse the tyre aggregate across session
-reports. The cache lives only for that batch, is checked against the local
-FastF1 event files and analysis inputs, and is removed when the batch exits.
-The aggregate uses the loaded session when it is available. A generated tyre
-table covers the Grand Prix sessions that have started and have available data.
-Reusing a report also reuses its saved tyre table.
-
 ### Session exit status and report reuse
 
 The Practice, Qualifying (including SQ), and Race (including Sprint) commands
@@ -303,6 +296,15 @@ Python and installed dependency versions, and the year/round/session/entrypoint
 identity. Practice and Qualifying also compare effective configuration. Race
 and Sprint include race-control messages in the input comparison. Git commit
 and dirty state are diagnostic information only.
+
+On every run, including batch jobs, the analyzer checks the weekend tyre input
+from the Grand Prix sessions that have started. It uses the selected session
+already in memory and loads lap data for the other started sessions through
+FastF1. Report reuse requires matching started session codes, fresh tyre
+records, driver column order, and set allocations. When a started session's
+tyre input cannot be verified, the analyzer regenerates the report with the
+available records and does not create a reusable success manifest.
+
 Missing or unsupported inputs and non-finished sessions are analyzed
 again and do not create a reusable success manifest. Input comparison covers
 the data FastF1 returned; it cannot detect upstream corrections that FastF1 has
@@ -389,8 +391,8 @@ session and track status, lap count and timing/tyres, car and position telemetry
 weather, and race-control messages loaded by `Session.load()`. It does not
 guarantee refresh of every auxiliary source used by a report, such as the event
 schedule, Jolpica results, circuit information, or the Live Timing archive used
-for separator estimation. Weekend tyre aggregates can load FP1–FP3, SQ, S, Q,
-and R; prefetch each session whose updated inputs are needed.
+for separator estimation. The weekend tyre check reads started FP1–FP3, SQ, S,
+Q, and R sessions; prefetch each session whose updated tyre inputs are needed.
 
 Refreshing requires network access. Do not combine force renewal with offline
 mode: clearing the HTTP cache removes its fallback responses, and a failed

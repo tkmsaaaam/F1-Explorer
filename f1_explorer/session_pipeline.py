@@ -16,6 +16,7 @@ from f1_explorer.analysis_state import (
 from f1_explorer.config import CONFIG_PATH
 from f1_explorer.sessions import SESSION_TABLE, fastf1_identifier
 from f1_explorer.separator_estimator import persist_resolution, resolve_separators
+from f1_explorer.visualizations import weekend
 from f1_explorer.visualizations.output import session_output_dir, session_report_dir
 from f1_explorer.visualizations.report import SessionReport
 
@@ -119,11 +120,20 @@ def run_session(
     }
     if SESSION_TABLE[config.get_session()].uses_separators:
         fingerprint = build_fingerprint(entrypoint, entrypoint.resolve().parent, CONFIG_PATH)
+    try:
+        tyre_snapshot = weekend.collect_tyre_snapshot(session, log)
+    except Exception:
+        invalidate_success_manifest(report_dir)
+        raise
+    if tyre_snapshot.fingerprint is None:
+        session_input = None
+    elif session_input is not None:
+        session_input = {**session_input, "weekend_tyres": tyre_snapshot.fingerprint}
     if (separator_resolution is None or not separator_resolution.pending_save) and should_skip(
         manifest_path(report_dir), fingerprint, identity, force=force or refresh_separators,
         session_input=session_input, complete=complete,
     ):
-        log.info("Analysis skipped; loaded session inputs and analysis environment match the successful report")
+        log.info("Analysis skipped; session inputs, weekend tyres and environment match the successful report")
         return 0
     invalidate_success_manifest(report_dir)
     report = SessionReport(session, output_dir, report_dir=report_dir)
@@ -137,6 +147,7 @@ def run_session(
     with report:
         config.set_attribute_to_span()
         extra_outputs = figures(session, config, log, output_dir)
+        weekend.save_tyre_figure(tyre_snapshot.aggregate, log)
         report.write(scan_existing=False)
         persisted = False
         if separator_resolution is not None:

@@ -6,7 +6,7 @@ import fastf1
 from opentelemetry import trace
 
 from f1_explorer import config as config_module
-from f1_explorer.visualizations import weekend, run_volume, weather, race
+from f1_explorer.visualizations import run_volume, weather, race
 from f1_explorer.session_pipeline import run_session
 from f1_explorer.sessions import session_start_at
 
@@ -28,8 +28,6 @@ def main(*, force: bool = False) -> int:
 
 def _figures(session, config, log, output_dir) -> tuple[Path, ...]:
     log.info(f"{session.event.year} Race {session.event.RoundNumber} {session.event.EventName} Race")
-
-    weekend.plot_tyre(config.get_year(), config.get_round(), log, current_session=session)
 
     run_volume.plot_laptime(session, log)
     run_volume.plot_laptime_by_lap_number(session, log)
