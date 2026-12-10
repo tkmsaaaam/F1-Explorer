@@ -156,6 +156,7 @@ def gap_observations_all(all_drivers: Sequence[DriverLaps],
 
 __all__ = [
     "GapObservation",
+    "GapObservationsByDriver",
     "GapSeries",
     "LapSpan",
     "PositionTimesByLap",
@@ -174,3 +175,6 @@ class GapObservation:
     seconds: float | None
     comparison_number: int | None
     reason: str | None
+
+
+GapObservationsByDriver: TypeAlias = dict[int, list[GapObservation]]

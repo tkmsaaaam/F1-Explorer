@@ -24,7 +24,11 @@ from f1_explorer.visualizations.domain.tyre import Tyre
 from f1_explorer.visualizations.output import WarningLoggerLike, save_matplotlib, save_plotly
 from f1_explorer.visualizations.report import current_report
 from f1_explorer.visualizations.race_laptime import race_lap_times
-from f1_explorer.visualizations.race_metrics import GapObservation, gap_observations_all
+from f1_explorer.visualizations.race_metrics import (
+    GapObservation,
+    GapObservationsByDriver,
+    gap_observations_all,
+)
 from f1_explorer.visualizations.session_order import driver_order, driver_sort_key
 from f1_explorer.visualizations.style import driver_linestyle, resolve_team_color, plotly_driver_dash
 from f1_explorer.visualizations.race_start import start_samples
@@ -38,11 +42,16 @@ def execute(session: Session, log: WarningLoggerLike, images_path: str, logs_pat
             gap_ahead_range: int | None):
     driver_laps_set = make_driver_laps_set(session.laps)
     laptime(log, images_path, "laptime_graph", session, lap_time_range, driver_laps_set)
+    gaps_ahead = gap_observations_all(driver_laps_set, ahead=True)
+    gaps_top = gap_observations_all(driver_laps_set, ahead=False)
     gap_to_ahead_table(log, f"{images_path}/gap_ahead_table.png", driver_laps_set,
-                       ranks=driver_order(session))
-    gap_to_top_table(log, f"{images_path}/gap_top_table.png", driver_laps_set, session)
-    gap_to_ahead_graph(log, images_path, "gap_ahead_graph", session, gap_ahead_range, driver_laps_set)
-    gap_to_top_graph(log, images_path, "gap_top_graph", session, gap_top_range, driver_laps_set)
+                       ranks=driver_order(session), observations=gaps_ahead)
+    gap_to_top_table(log, f"{images_path}/gap_top_table.png", driver_laps_set, session,
+                     observations=gaps_top)
+    gap_to_ahead_graph(log, images_path, "gap_ahead_graph", session, gap_ahead_range, driver_laps_set,
+                       observations=gaps_ahead)
+    gap_to_top_graph(log, images_path, "gap_top_graph", session, gap_top_range, driver_laps_set,
+                     observations=gaps_top)
     positions(log, f"{images_path}/position.png", session, driver_laps_set)
     speed_first_10s(log, f"{images_path}/speed_first_10s.png", session)
     speed_until_turn1(log, f"{images_path}/speed_until_turn1.png", session)
@@ -148,8 +157,20 @@ def result_ranked(lap_logs: list[DriverLaps], ranks: dict[str, int]) -> list[Dri
     )
 
 
+def _resolved_observations(observations: GapObservationsByDriver | None,
+                           sorted_lap_logs: list[DriverLaps], *, ahead: bool) -> GapObservationsByDriver:
+    """Return supplied gap observations, computing them for one direction if absent.
+
+    A supplied mapping must cover every driver in ``sorted_lap_logs`` and be
+    derived from the same comparison direction.
+    """
+    if observations is not None:
+        return observations
+    return gap_observations_all(sorted_lap_logs, ahead=ahead)
+
+
 def _gap_evidence_meta(sorted_lap_logs: list[DriverLaps],
-                       observations_by_driver: dict[int, list[GapObservation]]) -> dict[str, list[dict[str, object]]]:
+                       observations_by_driver: GapObservationsByDriver) -> dict[str, list[dict[str, object]]]:
     """Build the ``gapEvidence`` layout meta shared by the gap tables."""
     return {"gapEvidence": [
         {"driver": str(driver.get_driver().get_number()), "lap": item.lap_number,
@@ -161,23 +182,24 @@ def _gap_evidence_meta(sorted_lap_logs: list[DriverLaps],
 
 @tracer.start_as_current_span("gap_to_ahead_table")
 def gap_to_ahead_table(log: WarningLoggerLike, filepath: str, lap_logs: list[DriverLaps], *,
-                       ranks: dict[str, int] = {}):
+                       ranks: dict[str, int] = {},
+                       observations: GapObservationsByDriver | None = None):
     """ラップごとのギャップの一覧を作成する
     Args:
         log: ロガー
         filepath: 画像を保存する先のpathとファイル名
         lap_logs: ドライバーごとのラップ
         ranks: 車番ごとの表示順位。空の場合は車番文字列順。
+        observations: 計算済みの車番ごとの前順位差。None の場合は内部で計算する。
     """
     header = ["Lap"]
     all_gaps = []
     fill_colors = []
     max_lap_number = max((max(dl.get_laps()) for dl in lap_logs if dl.get_laps()), default=0)
     sorted_lap_logs = result_ranked(lap_logs, ranks)
-    observations_by_driver = gap_observations_all(sorted_lap_logs, ahead=True)
+    observations = _resolved_observations(observations, sorted_lap_logs, ahead=True)
     for driver_laps in sorted_lap_logs:
-        observations = observations_by_driver[driver_laps.get_driver().get_number()]
-        gap_by_lap = {item.lap_number: item.seconds for item in observations}
+        gap_by_lap = {item.lap_number: item.seconds for item in observations[driver_laps.get_driver().get_number()]}
         gaps = []
         colors = []
         for i in range(1, max_lap_number + 1):
@@ -205,18 +227,20 @@ def gap_to_ahead_table(log: WarningLoggerLike, filepath: str, lap_logs: list[Dri
                 align='center'))],
         layout=go.Layout(autosize=True, margin=go.layout.Margin(autoexpand=True)))
 
-    fig.update_layout(meta=_gap_evidence_meta(sorted_lap_logs, observations_by_driver))
+    fig.update_layout(meta=_gap_evidence_meta(sorted_lap_logs, observations))
     save_plotly(fig, filepath, log, width=1920, height=1620)
 
 
 @tracer.start_as_current_span("gap_to_top_table")
-def gap_to_top_table(log: WarningLoggerLike, filepath: str, lap_logs: list[DriverLaps], session: Session):
+def gap_to_top_table(log: WarningLoggerLike, filepath: str, lap_logs: list[DriverLaps], session: Session, *,
+                     observations: GapObservationsByDriver | None = None):
     """ラップごとのTopへのギャップの一覧を作成する
     Args:
         log: ロガー
         filepath: 画像を保存する先のpathとファイル名
         lap_logs: ドライバーごとのラップ
         session: Session
+        observations: 計算済みの車番ごとの首位差。None の場合は内部で計算する。
     """
     header = ["Lap"]
     all_gaps = []
@@ -224,10 +248,9 @@ def gap_to_top_table(log: WarningLoggerLike, filepath: str, lap_logs: list[Drive
     max_lap_number = max((max(dl.get_laps()) for dl in lap_logs if dl.get_laps()), default=0)
     ranks = driver_order(session)
     sorted_lap_logs = result_ranked(lap_logs, ranks)
-    observations_by_driver = gap_observations_all(sorted_lap_logs, ahead=False)
+    observations = _resolved_observations(observations, sorted_lap_logs, ahead=False)
     for driver_laps in sorted_lap_logs:
-        observations = observations_by_driver[driver_laps.get_driver().get_number()]
-        gap_by_lap = {item.lap_number: item.seconds for item in observations}
+        gap_by_lap = {item.lap_number: item.seconds for item in observations[driver_laps.get_driver().get_number()]}
         gaps = []
         colors = []
         for i in range(1, max_lap_number + 1):
@@ -259,7 +282,7 @@ def gap_to_top_table(log: WarningLoggerLike, filepath: str, lap_logs: list[Drive
                     color=[["#f0f0f0"] * max_lap_number] + fill_colors), align='center'))],
         layout=go.Layout(autosize=True, margin=go.layout.Margin(autoexpand=True)))
 
-    fig.update_layout(meta=_gap_evidence_meta(sorted_lap_logs, observations_by_driver))
+    fig.update_layout(meta=_gap_evidence_meta(sorted_lap_logs, observations))
     save_plotly(fig, filepath, log, width=1920, height=1620)
 
 
@@ -286,7 +309,8 @@ def _gap_trace(fig: go.Figure, session: Session, driver_laps: DriverLaps,
 
 @tracer.start_as_current_span("gap_to_ahead")
 def gap_to_ahead_graph(log: WarningLoggerLike, filepath: str, filename: str, session: Session, r: int | None,
-                       lap_logs: list[DriverLaps]):
+                       lap_logs: list[DriverLaps], *,
+                       observations: GapObservationsByDriver | None = None):
     """x = ラップ番号, y = 前走とのギャップのドライバーごとの推移
     Args:
         log: ロガー
@@ -295,17 +319,18 @@ def gap_to_ahead_graph(log: WarningLoggerLike, filepath: str, filename: str, ses
         session: セッション
         r: y軸の幅
         lap_logs: ドライバーごとのラップ
+        observations: 計算済みの車番ごとの前順位差。None の場合は内部で計算する。
     """
     ranks = driver_order(session)
     sorted_lap_logs = result_ranked(lap_logs, ranks)
-    observations_by_driver = gap_observations_all(sorted_lap_logs, ahead=True)
+    observations = _resolved_observations(observations, sorted_lap_logs, ahead=True)
 
     def make_figure(y_max: int | None) -> go.Figure:
         fig = go.Figure()
         all_gaps: list[float] = []
         for driver_laps in sorted_lap_logs:
-            observations = observations_by_driver[driver_laps.get_driver().get_number()]
-            all_gaps.extend(_gap_trace(fig, session, driver_laps, observations))
+            driver_observations = observations[driver_laps.get_driver().get_number()]
+            all_gaps.extend(_gap_trace(fig, session, driver_laps, driver_observations))
         if y_max is None and all_gaps:
             low, high = min(all_gaps), max(all_gaps)
             span = high - low or max(abs(high), 1)
@@ -332,7 +357,8 @@ def gap_to_ahead_graph(log: WarningLoggerLike, filepath: str, filename: str, ses
 
 @tracer.start_as_current_span("gap_to_top")
 def gap_to_top_graph(log: WarningLoggerLike, filepath: str, filename: str, session: Session, r: int | None,
-                     lap_logs: list[DriverLaps]):
+                     lap_logs: list[DriverLaps], *,
+                     observations: GapObservationsByDriver | None = None):
     """x = ラップ番号, y = トップとのギャップのドライバーごとの推移
     Args:
         log: ロガー
@@ -341,16 +367,17 @@ def gap_to_top_graph(log: WarningLoggerLike, filepath: str, filename: str, sessi
         session: セッション
         r: y軸の幅
         lap_logs: ドライバーごとのラップ
+        observations: 計算済みの車番ごとの首位差。None の場合は内部で計算する。
     """
     ranks = driver_order(session)
     sorted_lap_logs = result_ranked(lap_logs, ranks)
-    observations_by_driver = gap_observations_all(sorted_lap_logs, ahead=False)
+    observations = _resolved_observations(observations, sorted_lap_logs, ahead=False)
 
     def make_figure(y_max: int) -> go.Figure:
         fig = go.Figure()
         for lap_log in sorted_lap_logs:
-            observations = observations_by_driver[lap_log.get_driver().get_number()]
-            _gap_trace(fig, session, lap_log, observations)
+            driver_observations = observations[lap_log.get_driver().get_number()]
+            _gap_trace(fig, session, lap_log, driver_observations)
         fig.update_layout(
             title="同ラップ首位通過との差",
             xaxis={"title": "Lap Number", "gridcolor": "#d9d9d9"},

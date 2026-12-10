@@ -31,6 +31,7 @@ from f1_explorer.visualizations.race import (
 )
 from f1_explorer.visualizations.race_metrics import (
     gap_observations,
+    gap_observations_all,
     lap_times_by_position,
 )
 
@@ -580,6 +581,53 @@ class Race(unittest.TestCase):
             mocks["write_messages"].assert_called_once()
             mocks["write_track_status"].assert_called_once()
             self.assertEqual({"2": 1, "1": 5}, mocks["gap_to_ahead_table"].call_args.kwargs["ranks"])
+
+    def test_execute_computes_each_gap_direction_once_and_shares_chart_table_values(self):
+        lap_logs = [
+            self._driver_laps(1, "LEADER", {1: (1, 80), 2: (1, 160), 3: (1, 240)}),
+            self._driver_laps(2, "RUNNER", {1: (2, 82), 2: (2, 163), 3: (1, 242)}),
+            DriverLaps(Driver(3, "LAPPED", "Team LAP"), {
+                1: Lap(80, pandas.to_timedelta(165, unit="s"), 3, tyre=Tyre("Soft", True)),
+                2: Lap(80, None, 3, tyre=Tyre("Soft", True)),
+                3: Lap(80, pandas.to_timedelta(250, unit="s"), 2, tyre=Tyre("Soft", True)),
+            }),
+        ]
+        session = SimpleNamespace(
+            event=SimpleNamespace(year=2026),
+            results=pandas.DataFrame({"DriverNumber": ["2", "1", "3"], "Position": [1, 2, 3]}),
+            laps=pandas.DataFrame(),
+        )
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+            stack.enter_context(patch("f1_explorer.visualizations.race.make_driver_laps_set", return_value=lap_logs))
+            for name in ("laptime", "positions", "speed_first_10s", "speed_until_turn1", "tyres",
+                         "write_messages", "write_track_status"):
+                stack.enter_context(patch(f"f1_explorer.visualizations.race.{name}"))
+            helpers = {
+                name: stack.enter_context(patch(f"f1_explorer.visualizations.race.{name}"))
+                for name in ("gap_to_ahead_table", "gap_to_top_table", "gap_to_ahead_graph", "gap_to_top_graph")
+            }
+            computed: dict[bool, object] = {}
+
+            def record_observations(all_drivers, *, ahead):
+                observations = gap_observations_all(all_drivers, ahead=ahead)
+                computed[ahead] = observations
+                return observations
+
+            metrics = stack.enter_context(patch(
+                "f1_explorer.visualizations.race.gap_observations_all",
+                side_effect=record_observations,
+            ))
+            execute(session, MagicMock(), tmp, tmp, None, None, None)
+
+        self.assertEqual(2, metrics.call_count)
+        self.assertCountEqual([True, False], [call.kwargs["ahead"] for call in metrics.call_args_list])
+        self.assertIsNot(computed[True], computed[False])
+        for direction, ahead in (("ahead", True), ("top", False)):
+            with self.subTest(direction=direction):
+                for chart in ("table", "graph"):
+                    helper = helpers[f"gap_to_{direction}_{chart}"]
+                    helper.assert_called_once()
+                    self.assertIs(computed[ahead], helper.call_args.kwargs["observations"])
 
     def test_ahead_table_without_ranks_uses_car_number_string_order(self):
         logs = [self._driver_laps(2, "SECOND", {1: (1, 80)}),
