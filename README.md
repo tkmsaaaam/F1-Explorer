@@ -253,6 +253,17 @@ drivers keeps the selected metric. Each metric has its own driver list; switchin
 to an unavailable combination selects the first valid driver, or displays
 “有効なデータなし” when the metric has no data.
 
+Existing Python scripts can still call `f1_explorer.visualizations.short_runs`
+for individual track maps and distance plots. `plot_time_distance_comparison`
+is a legacy standalone helper, not used by the report generators; it writes
+`time_distance_delta.png` and grouped PNGs directly, so pointing it at a report
+output directory overwrites the report's chart of the same name. Unlike the
+gap-based five-tab comparison above, it clamps samples outside a car's measured
+distance range to that car's first or last recorded time, so it shows a delta
+even when ranges do not overlap — a comparison at distances the other car never
+reached. Grouped PNGs use the group's fastest lap; the Plotly figure uses the
+fastest lap among all quicklap drivers.
+
 ### Batch analysis
 
 `analyze_batch.py` accepts a JSON array of years, rounds and sessions. It

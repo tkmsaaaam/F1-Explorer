@@ -31,6 +31,7 @@ from f1_explorer.visualizations.short_runs import (
     _save_interactive_track_map,
     plot_flat_out,
     plot_speed_on_track,
+    plot_time_distance_comparison,
 )
 
 
@@ -508,3 +509,145 @@ def test_interactive_driver_telemetry_is_ordered_by_fastest_session_lap() -> Non
     figure = save.call_args.args[0]
     assert [trace.name for trace in figure.data] == ["VER", "HAM"]
     assert save.call_args.args[1] == Path("plots/throttle.png")
+
+
+def test_standalone_time_delta_uses_endpoint_times_for_disjoint_distances(tmp_path: Path) -> None:
+    laps_by_driver = {}
+    lap_times = pd.to_timedelta([80, 82], unit="s")
+    for number, name, lap_time, distances, seconds in (
+        ("1", "VER", lap_times[0], [5.0, 20.0], [1, 4]),
+        ("2", "HAM", lap_times[1], [25.0, 35.0], [2, 4]),
+    ):
+        data = MagicMock()
+        data.add_distance.return_value = pd.DataFrame({
+            "Distance": distances,
+            "Time": pd.to_timedelta(seconds, unit="s"),
+        })
+        laps_by_driver[number] = SimpleNamespace(
+            Driver=name, LapTime=lap_time, get_car_data=lambda data=data: data,
+        )
+    quicklaps = pd.DataFrame({"DriverNumber": ["1", "2"], "LapTime": lap_times})
+    session = SimpleNamespace(
+        laps=SimpleNamespace(
+            pick_quicklaps=lambda: quicklaps,
+            pick_drivers=lambda number: SimpleNamespace(pick_fastest=lambda: laps_by_driver[number]),
+        ),
+        event=SimpleNamespace(EventName="GP", year=2026),
+        name="Qualifying",
+        get_circuit_info=lambda: SimpleNamespace(corners=pd.DataFrame(columns=["Distance"])),
+    )
+
+    with (
+        patch("f1_explorer.visualizations.short_runs.save_matplotlib") as save_static,
+        patch("f1_explorer.visualizations.short_runs.save_plotly") as save_interactive,
+    ):
+        plot_time_distance_comparison(session, MagicMock(), output_dir=tmp_path)
+
+    save_static.assert_called_once()
+    save_interactive.assert_called_once()
+    static, static_path, _ = save_static.call_args.args
+    interactive, interactive_path, _ = save_interactive.call_args.args
+    assert static_path == tmp_path / "time_distance_delta" / "1_.png"
+    assert interactive_path == tmp_path / "time_distance_delta.png"
+
+    lines, labels = static.axes[0].get_legend_handles_labels()
+    assert labels == [trace.name for trace in interactive.data] == ["VER (FASTEST)", "HAM"]
+    # VER interpolates to [1, 1, 2, 3] on the [0, 5, 10, 15] grid; HAM's
+    # disjoint [25, 35] range clamps to its first time (2 s) at every point.
+    for line, trace, delta in zip(lines, interactive.data, ([0, 0, 0, 0], [1, 1, 0, -1]), strict=True):
+        np.testing.assert_array_equal(line.get_xdata(), [0, 5, 10, 15])
+        np.testing.assert_array_equal(trace.x, [0, 5, 10, 15])
+        np.testing.assert_array_equal(line.get_ydata(), delta)
+        np.testing.assert_array_equal(trace.y, delta)
+
+
+def test_standalone_time_delta_group_and_session_references_differ(tmp_path: Path) -> None:
+    lap_times = pd.to_timedelta([80, 85, 90, 95, 100, 105, 110], unit="s")
+    laps_by_driver = {}
+    for number, lap_time, distances, seconds in (
+        ("1", lap_times[0], [0.0, 20.0], [0, 4]),
+        ("2", lap_times[1], [0.0, 20.0], [0, 4]),
+        ("3", lap_times[2], [0.0, 20.0], [0, 4]),
+        ("4", lap_times[3], [0.0, 20.0], [0, 4]),
+        ("5", lap_times[4], [0.0, 20.0], [0, 4]),
+        ("6", lap_times[5], [0.0, 20.0], [0, 4]),
+        ("7", lap_times[6], [0.0, 5.0], [0, 1]),
+    ):
+        data = MagicMock()
+        data.add_distance.return_value = pd.DataFrame({
+            "Distance": distances,
+            "Time": pd.to_timedelta(seconds, unit="s"),
+        })
+        laps_by_driver[number] = SimpleNamespace(
+            Driver=f"DR{number}", LapTime=lap_time, get_car_data=lambda data=data: data,
+        )
+    quicklaps = pd.DataFrame({"DriverNumber": list(laps_by_driver), "LapTime": lap_times})
+    session = SimpleNamespace(
+        laps=SimpleNamespace(
+            pick_quicklaps=lambda: quicklaps,
+            pick_drivers=lambda number: SimpleNamespace(pick_fastest=lambda: laps_by_driver[str(number)]),
+        ),
+        event=SimpleNamespace(EventName="GP", year=2026),
+        name="Qualifying",
+        get_circuit_info=lambda: SimpleNamespace(corners=pd.DataFrame(columns=["Distance"])),
+    )
+
+    with (
+        patch("f1_explorer.visualizations.short_runs.save_matplotlib") as save_static,
+        patch("f1_explorer.visualizations.short_runs.save_plotly") as save_interactive,
+    ):
+        plot_time_distance_comparison(session, MagicMock(), output_dir=tmp_path)
+
+    assert save_static.call_count == 2
+    save_interactive.assert_called_once()
+    static_by_path = {call.args[1]: call.args[0] for call in save_static.call_args_list}
+    group_one = static_by_path[tmp_path / "time_distance_delta" / "1_.png"]
+    group_two = static_by_path[tmp_path / "time_distance_delta" / "6_.png"]
+    assert "DR1" in group_one.axes[0].get_title()
+    assert "DR6" in group_two.axes[0].get_title()
+
+    interactive = save_interactive.call_args.args[0]
+    assert "DR1" in interactive.layout.title.text
+    assert "DR6" not in interactive.layout.title.text
+    assert [trace.name for trace in interactive.data] == (
+        ["DR1 (FASTEST)"] + [f"DR{number}" for number in range(2, 8)]
+    )
+    # DR7 ends at 5 m, so every grid point beyond it clamps to its last time.
+    dr7 = interactive.data[6]
+    np.testing.assert_array_equal(dr7.x, [0, 5, 10, 15])
+    np.testing.assert_array_equal(dr7.y, [0, 0, -1, -2])
+
+    group_two_lines, group_two_labels = group_two.axes[0].get_legend_handles_labels()
+    assert group_two_labels == ["DR6 (FASTEST)", "DR7"]
+    np.testing.assert_array_equal(group_two_lines[1].get_ydata(), [0, 0, -1, -2])
+
+
+def test_standalone_time_delta_skips_laps_without_two_distance_points(tmp_path: Path) -> None:
+    data = MagicMock()
+    data.add_distance.return_value = pd.DataFrame({
+        "Distance": pd.Series(dtype=float),
+        "Time": pd.Series(dtype="timedelta64[ns]"),
+    })
+    lap = SimpleNamespace(
+        Driver="VER", LapTime=pd.Timedelta(80, unit="s"), get_car_data=lambda: data,
+    )
+    session = SimpleNamespace(
+        laps=SimpleNamespace(
+            pick_quicklaps=lambda: pd.DataFrame({
+                "DriverNumber": ["1"], "LapTime": [pd.Timedelta(80, unit="s")],
+            }),
+            pick_drivers=lambda number: SimpleNamespace(pick_fastest=lambda: lap),
+        ),
+        event=SimpleNamespace(EventName="GP", year=2026),
+        name="Qualifying",
+        get_circuit_info=lambda: SimpleNamespace(corners=pd.DataFrame(columns=["Distance"])),
+    )
+
+    with (
+        patch("f1_explorer.visualizations.short_runs.save_matplotlib") as save_static,
+        patch("f1_explorer.visualizations.short_runs.save_plotly") as save_interactive,
+    ):
+        plot_time_distance_comparison(session, MagicMock(), output_dir=tmp_path)
+
+    save_static.assert_not_called()
+    save_interactive.assert_not_called()

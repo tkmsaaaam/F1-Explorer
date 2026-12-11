@@ -477,13 +477,12 @@ def plot_speed_on_track(session: Session, log: structlog.stdlib.BoundLogger, *, 
 
 @tracer.start_as_current_span("plot_time_distance_comparison")
 def plot_time_distance_comparison(session: Session, log: structlog.stdlib.BoundLogger, *, output_dir: str | Path | None = None):
-    """driver_group 内最速との差分を表示する
+    """旧単体出力として距離ごとのタイム差を保存する。
 
-    x = 距離（group内最速ドライバー基準）
-    y = 最速との差分秒数
-
-    各ドライバーの car_data は計測点が異なるため、
-    5m ごとに線形補間して共通距離軸へ再サンプリングする。
+    x = 距離（基準ラップの0 m始まり・5 m刻み）、y = 基準ラップとの差分秒数。
+    グループ別PNGはグループ内最速、Plotly図は全quicklapドライバーの最速を基準にする。
+    実測範囲外では各車の最初または最後の時刻へクランプするため、
+    距離範囲が重ならなくても差分が表示される（レポートの5タブ図とは挙動が異なる）。
     """
     drivers_per_fig = 5
     resample_step = 5.0  # 1 / 5 / 10 など変更可
@@ -513,6 +512,8 @@ def plot_time_distance_comparison(session: Session, log: structlog.stdlib.BoundL
         uniq_idx = np.unique(fastest_dist, return_index=True)[1]
         fastest_dist = fastest_dist[np.sort(uniq_idx)]
         fastest_time = fastest_time[np.sort(uniq_idx)]
+        if len(fastest_dist) < 2:
+            continue
         max_distance: float = fastest_dist.max()
         common_distance = np.arange(0.0, max_distance, resample_step)
         ref_time = np.interp(common_distance, fastest_dist, fastest_time)
@@ -527,6 +528,8 @@ def plot_time_distance_comparison(session: Session, log: structlog.stdlib.BoundL
                 uniq_idx = np.unique(dist, return_index=True)[1]
                 dist = dist[np.sort(uniq_idx)]
                 tm = tm[np.sort(uniq_idx)]
+                if len(dist) < 2:
+                    continue
                 interp_time = np.interp(common_distance, dist, tm)
                 delta = interp_time - ref_time
                 team_color = resolve_team_color(getattr(lap, "Team", None), session)
@@ -554,7 +557,8 @@ def plot_time_distance_comparison(session: Session, log: structlog.stdlib.BoundL
             ax.set_ylabel("Delta Time (s)")
             ax.set_title(f"{session.event.EventName} {session.name}\nDelta to fastest in group ({fastest_lap.Driver})")
             ax.set_xlim(0, max_distance)
-            ax.set_ylim(v_min, v_max)
+            if v_min < v_max:
+                ax.set_ylim(v_min, v_max)
             ax.grid(True)
             ax.legend(fontsize="small")
             output_path = resolve_output_dir(session, output_dir) / "time_distance_delta" / f"{start + 1}_.png"
