@@ -88,10 +88,9 @@ def _fresh_tyre_stints(session) -> list[tuple[str, pd.DataFrame]]:
     """Collect each driver's explicitly-fresh tyre records.
 
     Only rows whose ``FreshTyre`` is explicitly True count; missing values
-    (pd.merge_asof leaves NaN before a driver's first tyre record) are not
-    fresh tyres. Each driver's records are reduced to
-    their first record per stint, and drivers without fresh records are
-    omitted.
+    (for example before a driver's first tyre record) are not fresh tyres.
+    Each driver's records are reduced to their first record per stint, and
+    drivers without fresh records are omitted.
     """
     stints = []
     for driver in session.drivers:

@@ -286,3 +286,26 @@ def test_fresh_tyre_requires_explicit_true(flags, stints, compounds, expected_ro
                 "Sessions": ["FP1"] * len(expected_rows),
             },
         }
+
+
+def test_fresh_tyre_keeps_explicit_true_row_after_missing_flag() -> None:
+    session = _snapshot_session(rows=[
+        ("AAA", None, 1, "SOFT"),
+        ("AAA", True, 1, "HARD"),
+    ])
+    canonical_session = _snapshot_session(rows=[("AAA", True, 1, "HARD")])
+
+    aggregate = weekend.collect_tyre_snapshot(session, Mock()).aggregate
+    canonical = weekend.collect_tyre_snapshot(canonical_session, Mock()).aggregate
+    assert aggregate is not None
+    assert canonical is not None
+    assert aggregate["session_signatures"]["FP1"] == canonical["session_signatures"]["FP1"]
+
+    compounds = ["HARD"]
+    expected_counts = [
+        f"{compounds.count(compound)}({weekend.constants.compound_counts.get(compound, 0)})"
+        for compound in weekend.constants.compound_color
+    ]
+    table, = weekend.make_tyre_figure(aggregate).data
+    assert list(table.cells.values[0]) == expected_counts + ["FP1"]
+    assert table.cells.fill.color[0][len(weekend.constants.compound_color)] == weekend.constants.compound_color["HARD"]
