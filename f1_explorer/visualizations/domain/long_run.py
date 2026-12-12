@@ -20,9 +20,12 @@ class LongRun:
     stint_id: int | None
     phase_index: int
     compound: str
-    # Non-empty by construction: a retained interval always holds at least one
-    # lap, so drawing code may index points[0]/points[-1] without a guard.
     points: tuple[LongRunPoint, ...]
+
+    def __post_init__(self) -> None:
+        # Selection/plotting code indexes points[0] and points[-1] unguarded.
+        if not self.points:
+            raise ValueError("LongRun requires at least one point.")
 
 
 @dataclass(frozen=True, slots=True)

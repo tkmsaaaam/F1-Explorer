@@ -25,6 +25,10 @@ from f1_explorer.visualizations.report import SessionReport
 
 
 class LongRuns(unittest.TestCase):
+    def test_long_run_requires_at_least_one_point(self):
+        with self.assertRaisesRegex(ValueError, r"^LongRun requires at least one point\.$"):
+            LongRun(Driver(1, "Max", "Red Bull"), 1, 1, "SOFT", ())
+
     def test_no_same_compound(self):
         data = {
             "DriverNumber": ["1", "1", "1"],
@@ -315,6 +319,27 @@ class LongRuns(unittest.TestCase):
         )
         self.assertEqual("gray", fallback.data[0].line.color)
         self.assertEqual("solid", fallback.data[0].line.dash)
+
+    def test_single_missing_tyre_age_lap_is_selected_but_not_plotted(self):
+        frame = pandas.DataFrame({
+            "DriverNumber": ["1"], "Driver": ["Max"], "Team": ["Red Bull"],
+            "Compound": ["SOFT"], "Stint": [1], "LapNumber": [8],
+            "TyreLife": [None], "LapTime": pandas.to_timedelta([94], unit="s"),
+        })
+        # Lower the minimum so this one-lap interval is retained at all.
+        runs = select_long_runs(1, Laps(frame), "SOFT")
+        self.assertEqual(1, len(runs))
+        self.assertEqual([8], [point.lap_number for point in runs[0].points])
+        self.assertIsNone(runs[0].points[0].tyre_age)
+
+        session = SimpleNamespace(results=pandas.DataFrame(), laps=pandas.DataFrame())
+        figure = _make_interactive_long_run_figure(session, "SOFT", runs)
+        trace, = figure.data
+        self.assertEqual([None], list(trace.x))
+        self.assertEqual([None], list(trace.y))
+        self.assertFalse(trace.connectgaps)
+        self.assertIn("laps 8–8", trace.name)
+        self.assertIn("selected 1, displayed 0", trace.name)
 
     def test_matplotlib_skips_points_without_tyre_age(self):
         frame = pandas.DataFrame({
