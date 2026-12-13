@@ -16,6 +16,7 @@ from f1_explorer.visualizations.domain.driver import Driver
 from f1_explorer.visualizations.domain.driver_laps import DriverLaps
 from f1_explorer.visualizations.domain.lap import Lap
 from f1_explorer.visualizations.domain.tyre import Tyre
+from f1_explorer.visualizations.embedded_matplotlib import embed_matplotlib
 from f1_explorer.visualizations.race import (
     execute,
     gap_to_ahead_graph,
@@ -293,6 +294,27 @@ class Race(unittest.TestCase):
         self.assertEqual("missing_own_record",
                          gap_observations(result[1], result, ahead=True)[0].reason)
 
+    def test_invalid_lap_numbers_do_not_overwrite_records_or_create_ranks(self):
+        numbers = [1, 1.5, 0, -1, float("inf"), "2.0", "invalid"]
+        count = len(numbers)
+        laps = Laps(pandas.DataFrame({
+            "DriverNumber": ["1"] * count, "Driver": ["Max"] * count,
+            "Team": ["Red Bull"] * count, "LapNumber": numbers,
+            "Position": [2, 1, 1, 1, 1, 1.5, 1],
+            "Compound": ["SOFT"] * count, "FreshTyre": [True] * count,
+            "Stint": [1] * count, "TyreLife": numbers,
+            "PitOutTime": [pandas.NaT] * count,
+            "Time": pandas.to_timedelta([83] * count, unit="s"),
+            "LapTime": pandas.to_timedelta([80] * count, unit="s"),
+        }))
+        driver, = make_driver_laps_set(laps)
+        self.assertEqual({1: 2, 2: None}, {n: lap.position for n, lap in driver.laps.items()})
+        with patch("f1_explorer.visualizations.race.save_matplotlib") as save:
+            tyres(MagicMock(), "output", laps)
+        figure = save.call_args.args[0]
+        self.addCleanup(plt.close, figure)
+        self.assertEqual(["1 N", "2"], [text.get_text() for text in figure.axes[0].texts])
+
     def test_make_lap_log_rejects_unrankable_positions(self):
         laps = Laps(pandas.DataFrame({
             "DriverNumber": ["1", "1", "1"],
@@ -390,6 +412,22 @@ class Race(unittest.TestCase):
         self.assertEqual([1, 2], [float(point[0]) for point in points])
         self.assertEqual(1.0, points[0][1])
         self.assertTrue(math.isnan(points[1][1]))
+
+    def test_positions_breaks_line_across_absent_lap_and_shows_isolated_points(self):
+        driver = self._driver_laps(1, "MAX", {1: (2, 83), 3: (1, 249)})
+        session = SimpleNamespace(event=SimpleNamespace(year=2026))
+        with (
+            patch("f1_explorer.visualizations.race.save_matplotlib") as save,
+            patch("fastf1.plotting.get_team_color", return_value="#123456"),
+        ):
+            positions(MagicMock(), "output", session, [driver])
+        figure = save.call_args.args[0]
+        self.addCleanup(plt.close, figure)
+        trace = embed_matplotlib(figure).data[0]
+        self.assertEqual([1, 2, 3], list(trace.x))
+        self.assertEqual((2, 1), (trace.y[0], trace.y[2]))
+        self.assertTrue(math.isnan(trace.y[1]))
+        self.assertEqual("lines+markers", trace.mode)
 
     def test_positions_graph_hides_driver_without_any_recorded_position(self):
         """A driver whose laps all miss the position gets no ghost line or legend entry."""

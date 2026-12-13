@@ -28,6 +28,7 @@ from f1_explorer.visualizations.race_metrics import (
     GapObservation,
     GapObservationsByDriver,
     gap_observations_all,
+    inclusive_lap_span,
 )
 from f1_explorer.visualizations.session_order import driver_order, driver_sort_key
 from f1_explorer.visualizations.style import driver_linestyle, resolve_team_color, plotly_driver_dash
@@ -80,24 +81,31 @@ def make_driver_laps_set(laps: Laps) -> list[DriverLaps]:
         driver = Driver(int(first_lap.DriverNumber), first_lap.Driver, first_lap.Team)
         lap_map: dict[int, Lap] = {}
         for _, lap_row in cast(Laps, stint_laps).iterlaps():
-            if pandas.isna(lap_row.LapNumber):
+            lap_number = _positive_integer(lap_row.LapNumber)
+            if lap_number is None:
                 continue
             lap = Lap(
                 None if pandas.isna(lap_row.LapTime) else float(lap_row.LapTime.total_seconds()),
                 None if pandas.isna(lap_row.Time) else lap_row.Time,
-                None if _is_invalid_position(lap_row.Position) else int(lap_row.Position),
+                _positive_integer(lap_row.Position),
                 not pandas.isna(lap_row.PitOutTime),
                 Tyre(lap_row.Compound, lap_row.FreshTyre),
             )
-            lap_map[int(lap_row.LapNumber)] = lap
+            lap_map[lap_number] = lap
         if lap_map:
             result.append(DriverLaps(driver, lap_map))
     return sorted(result, key=lambda item: item.driver.number)
 
 
-def _is_invalid_position(position: float) -> bool:
-    """Return whether a session position is missing or cannot be a rank."""
-    return bool(pandas.isna(position)) or not isfinite(float(position)) or position <= 0
+def _positive_integer(value: object) -> int | None:
+    """Accept integral lap numbers and ranks without truncating fractional values."""
+    if isinstance(value, bool):
+        return None
+    try:
+        number = as_float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return int(number) if number > 0 and number.is_integer() else None
 
 
 @tracer.start_as_current_span("laptime")
@@ -407,13 +415,16 @@ def positions(log: WarningLoggerLike, filepath: str, session: Session, lap_logs:
     fig, ax = plt.subplots(figsize=(12.8, 7.2), dpi=150, layout='tight')
     for lap_log in lap_logs:
         color = resolve_team_color(lap_log.get_driver().get_team_name(), session)
-        x = sorted(lap_log.get_laps().keys())
-        # Missing positions are plotted as line gaps, not as zeros.
-        y = [lap_log.get_laps()[i].get_position() for i in x]
+        span = inclusive_lap_span(lap_log)
+        x = [number for number, _ in span]
+        y = [lap.position if lap is not None else None for _, lap in span]
         if all(position is None for position in y):
             continue
         line_style = driver_linestyle(session.event.year, lap_log.get_driver().get_number())
-        ax.plot(x, y, linewidth=1, color=color, label=lap_log.get_driver().get_name(), linestyle=line_style)
+        # A line alone cannot show isolated observations.
+        marker = "o" if len(y) == 1 or None in y else None
+        ax.plot(x, y, linewidth=1, color=color, label=lap_log.get_driver().get_name(),
+                linestyle=line_style, marker=marker, markersize=4)
 
     if ax.get_legend_handles_labels()[0]:
         ax.legend(fontsize='small')
@@ -507,11 +518,12 @@ def tyres(log: WarningLoggerLike, filepath: str, laps: Laps):
     fig, ax = plt.subplots(figsize=(12.8, 7.2), dpi=150, layout='tight')
     driver_laps = []
     for driver_number, grouped_laps in laps.groupby('DriverNumber'):
+        grouped_laps = grouped_laps.assign(LapNumber=grouped_laps.LapNumber.map(_positive_integer))
         grouped_laps = grouped_laps.dropna(subset=['LapNumber']).sort_values('LapNumber')
         grouped_laps = grouped_laps.drop_duplicates(subset=['LapNumber'], keep='last')
         if grouped_laps.empty:
             continue
-        positions = grouped_laps.Position.dropna()
+        positions = grouped_laps.Position.map(_positive_integer).dropna()
         final_position = float(positions.iloc[-1]) if not positions.empty else float('inf')
         driver_laps.append((str(driver_number), grouped_laps, final_position))
     driver_laps.sort(key=lambda item: (-int(item[1].LapNumber.max()), item[2], item[0]))

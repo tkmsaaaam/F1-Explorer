@@ -67,8 +67,11 @@ def embed_matplotlib(fig: Figure) -> go.Figure:
         elif line.get_transform() == ax.get_yaxis_transform():
             low, high = ax.get_xlim()
             x = low + np.asarray(x) * (high - low)
+        circles = line.get_marker() == "o"
         result.add_trace(go.Scatter(
-            x=x_values(x), y=np.asarray(y).tolist(), mode="lines", name=label,
+            x=x_values(x), y=np.asarray(y).tolist(), name=label,
+            mode="lines+markers" if circles else "lines",
+            marker=dict(size=line.get_markersize(), color=_color(line.get_color())) if circles else None,
             showlegend=visible_label,
             line=dict(color=_color(line.get_color()), width=line.get_linewidth(),
                       dash=dash.get(linestyle, "solid") if isinstance(linestyle, str) else "solid"),
