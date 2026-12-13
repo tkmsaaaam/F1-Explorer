@@ -39,6 +39,21 @@ def _driver(
     return DriverLaps(Driver(number, f"D{number}", "Team"), laps)
 
 
+def test_driver_laps_remain_distinct_keys_after_adding_a_lap():
+    source = _driver(1, {1: 1})
+    first = DriverLaps(source.driver, source.laps)
+    second = DriverLaps(source.driver, source.laps)
+    keyed = {first: "first", second: "second"}
+
+    assert len(keyed) == 2
+    first.laps[2] = _driver(1, {2: 1}).laps[2]
+
+    assert keyed[first] == "first"
+    assert keyed[second] == "second"
+    assert list(first.laps) == [1, 2]
+    assert list(second.laps) == list(source.laps) == [1]
+
+
 def test_metrics_include_final_lap_and_preserve_missing_laps():
     leader = _driver(1, {1: 1, 3: 1})
     follower = _driver(2, {1: 2, 2: 2, 3: 2})

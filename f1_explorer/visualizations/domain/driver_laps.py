@@ -11,10 +11,12 @@ from f1_explorer.visualizations.domain.lap import Lap
 class DriverLaps:
     """Laps indexed by their race lap number.
 
-    The mapping is copied at construction so callers can safely reuse their
-    input mapping.  It remains mutable to support incomplete live timing data,
-    and is deliberately not hashable (a mutable mapping must not participate
-    in a hash).
+    Each instance copies the input mapping into a mutable dictionary so
+    callers can add laps as timing data arrives.
+
+    Equality and hashing use object identity. Two instances with the same
+    driver and laps are distinct dictionary keys, and adding laps leaves
+    each key valid.
     """
 
     driver: Driver
