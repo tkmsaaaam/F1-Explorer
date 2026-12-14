@@ -10,14 +10,13 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass
 import json
-import os
-from f1_explorer.scalars import as_int
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 from typing import Any, Iterable, Mapping, Sequence
 
+from f1_explorer.atomic_json import write_json_atomic
+from f1_explorer.scalars import as_int
 from f1_explorer.sessions import SESSION_TABLE
 
 SESSION_ENTRYPOINTS = {code: definition.entrypoint for code, definition in SESSION_TABLE.items()}
@@ -106,25 +105,7 @@ def write_config(path: str | Path, config: Mapping[str, Any]) -> None:
     """Atomically replace config while retaining all supplied fields."""
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            "w",
-            encoding="utf-8",
-            dir=target.parent,
-            prefix=f".{target.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as file:
-            temporary = Path(file.name)
-            json.dump(dict(config), file, ensure_ascii=False, indent=2)
-            file.write("\n")
-            file.flush()
-            os.fsync(file.fileno())
-        os.replace(Path(file.name), target)
-    finally:
-        if temporary is not None and temporary.exists():
-            temporary.unlink()
+    write_json_atomic(target, config)
 
 
 def update_job_config(path: str | Path, job: AnalysisJob) -> None:

@@ -14,8 +14,6 @@ from f1_explorer.separator_estimator import (
     SeparatorBoundary,
     SeparatorResolution,
     StaticArchiveClient,
-    _find_session_path,
-    _session_key,
     build_distance_lookup,
     build_live_timing_lap_windows,
     coerce_separator_boundary,
@@ -25,6 +23,7 @@ from f1_explorer.separator_estimator import (
     persist_resolution,
     resolve_separators,
 )
+from f1_explorer.timing_archive import _find_session_path, _session_key
 
 
 def _line(driver: str, lap: int, sector: int, segment: int, status: int, value: str | None = "1"):
@@ -118,7 +117,11 @@ def test_sector_local_percent_is_not_shifted_by_previous_sector() -> None:
         }
     # S1 completion is 300 m. The first S2 mini-sector is halfway through S2,
     # therefore 600 m, independent of how much lap time S1 consumed.
-    assert estimate_separator_distances(records, lookup, track_length=1000) == [300.0, 600.0, 900.0]
+    assert estimate_separator_boundaries(records, lookup, track_length=1000) == [
+        SeparatorBoundary(300.0, 0, 0),
+        SeparatorBoundary(600.0, 1, 0),
+        SeparatorBoundary(900.0, 1, 1),
+    ]
 
 
 def test_explicit_sector_completion_takes_priority_over_last_mini_segment() -> None:
@@ -491,6 +494,56 @@ def test_static_archive_resolves_indexes_and_caches(reverse, event, available, e
     assert calls == []
 
 
+@pytest.mark.parametrize("failure", ["offline", "http"])
+def test_static_archive_mirror_and_disk_cache(tmp_path: Path, failure: str) -> None:
+    base = "https://primary.test"
+    mirror = "https://mirror.test"
+    session = SimpleNamespace(name="Practice 1", api_path="/Test/", year=2025)
+    payloads = {
+        "/static/2025/Index.json": b'{}',
+        "/static/Test/Index.json": b'{"Files":["TimingData.jsonStream"]}',
+        "/static/Test/TimingData.jsonStream": b"00:00:01:000{}\n",
+    }
+    calls = []
+
+    def get(url, timeout):
+        calls.append((url, timeout))
+        if url.startswith(base):
+            if failure == "offline":
+                raise OSError("primary unavailable")
+            return SimpleNamespace(status_code=503)
+        return SimpleNamespace(status_code=200, content=payloads[url.removeprefix(mirror)])
+
+    client = StaticArchiveClient(base_url=base, mirror_base_url=mirror, cache_dir=tmp_path,
+                                 http_get=get, timeout=7)
+    expected = [["00:00:01:000", {}]]
+    assert client.timing_data(session) == expected
+    assert calls == [(host + path, 7) for path in payloads for host in (base, mirror)]
+
+    cached = StaticArchiveClient(base_url=base, mirror_base_url=None, cache_dir=tmp_path,
+                                 http_get=lambda *args, **kwargs: pytest.fail("cache miss"))
+    assert cached.timing_data(session) == expected
+
+
+def test_archive_does_not_retry_failed_mirror_after_connection_error(tmp_path: Path) -> None:
+    primary = "https://primary.test"
+    mirror = "https://mirror.test"
+    calls = []
+
+    def get(url, timeout):
+        calls.append(url)
+        if url.startswith(primary):
+            raise OSError("primary unavailable")
+        return SimpleNamespace(status_code=503)
+
+    client = StaticArchiveClient(base_url=primary, mirror_base_url=mirror, cache_dir=tmp_path,
+                                 http_get=get)
+    with pytest.raises(SeparatorEstimationError, match="HTTP 503"):
+        client.timing_data(SimpleNamespace(year=2025))
+    assert calls == [host + "/static/2025/Index.json" for host in (primary, mirror)]
+    assert not list(tmp_path.iterdir())
+
+
 def test_static_archive_requires_a_session_path() -> None:
     class Response:
         status_code = 200
@@ -637,7 +690,7 @@ def test_structured_resolution_round_trips_with_legacy_distance_projection(tmp_p
 
 @pytest.mark.parametrize("value", [None, 12.0, object()])
 def test_distance_lookup_rejects_non_iterable_samples(value):
-    from f1_explorer.separator_estimator import _lookup_distance
+    from f1_explorer.separator_inference import _lookup_distance
 
     lookup = {("1", 1): {"SessionTime": value, "Distance": [0.0, 100.0]}}
     assert _lookup_distance(lookup, "1", 1, 5.0, {}) is None
@@ -729,9 +782,52 @@ def test_unusable_scoped_distances_do_not_mask_fallbacks(tmp_path):
     client.timing_data.assert_called_once_with(session)
 
 
-def test_refresh_updates_existing_location_regardless_of_case(tmp_path):
+def test_pending_estimate_rechecks_saved_location_before_replacement(tmp_path: Path) -> None:
     path = tmp_path / "config.json"
-    path.write_text(json.dumps({"separators": {"2025": {"TEST": [120], "Elsewhere": [80]}}}))
+    original = {
+        "separators": {"2024": {"Test": [75]}, "2025": {"TEST": [120], "Other": [80]}},
+        "other": "維持",
+    }
+    path.write_text(json.dumps(original), encoding="utf-8")
+    before = path.read_bytes()
     session = SimpleNamespace(event=SimpleNamespace(year=2025, Location="Test"))
-    persist_resolution(SeparatorResolution([250], "estimated", pending_save=True), path, session, refresh=True)
-    assert json.loads(path.read_text())["separators"]["2025"] == {"TEST": [250], "Elsewhere": [80]}
+    estimate = SeparatorResolution([250], "estimated", pending_save=True)
+    assert not persist_resolution(estimate, path, session)
+    assert path.read_bytes() == before
+    assert persist_resolution(estimate, path, session, refresh=True)
+    original["separators"]["2025"]["TEST"] = [250]
+    assert json.loads(path.read_text(encoding="utf-8")) == original
+    assert path.read_bytes().endswith(b"\n")
+
+
+def test_separator_replace_failure_preserves_config(tmp_path: Path, monkeypatch) -> None:
+    path = tmp_path / "config.json"
+    original = b'{"other":42}'
+    path.write_bytes(original)
+    session = SimpleNamespace(event=SimpleNamespace(year=2025, Location="Test"))
+    monkeypatch.setattr("os.replace", Mock(side_effect=OSError("replacement failed")))
+    with pytest.raises(OSError, match="replacement failed"):
+        persist_resolution(SeparatorResolution([250], "estimated", pending_save=True), path, session)
+    assert path.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("identified", [True, False])
+def test_refresh_requires_identified_boundaries_before_saving(tmp_path, monkeypatch, identified):
+    path = tmp_path / "config.json"
+    path.write_text('{"separators":{"2025":{"Test":[100]}}}', encoding="utf-8")
+    original = path.read_bytes()
+    session = SimpleNamespace(event=SimpleNamespace(year=2025, Location="Test"))
+    client = Mock(spec=StaticArchiveClient)
+    boundaries = [SeparatorBoundary(250, 1, 2)] if identified else []
+    monkeypatch.setattr("f1_explorer.separator_estimator.estimate_separator_boundaries",
+                        Mock(return_value=boundaries))
+    selected = resolve_separators(session, path, refresh=True, client=client)
+    client.timing_data.assert_called_once_with(session)
+    assert path.read_bytes() == original
+    assert selected.source == ("estimated" if identified else "saved_auto")
+    assert persist_resolution(selected, path, session, refresh=True) is identified
+    if identified:
+        assert resolve_separators(session, path, client=client).boundaries == boundaries
+    else:
+        assert path.read_bytes() == original

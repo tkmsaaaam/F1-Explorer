@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
-from analyze_batch import AnalysisJob, command_for, parse_plan, run_jobs
+from analyze_batch import AnalysisJob, command_for, parse_plan, run_jobs, write_config
 
 
 def test_parse_plan_expands_order_and_deduplicates() -> None:
@@ -46,7 +47,7 @@ def test_run_jobs_updates_sequentially_and_restores_only_selection(tmp_path: Pat
         "Round": 1,
         "Session": "FP1",
         "separator": [500],
-        "separators": {},
+        "separators": {"2025": {"Suzuka": [42]}},
         "custom": {"keep": True},
     }), encoding="utf-8")
     observed = []
@@ -74,6 +75,9 @@ def test_run_jobs_updates_sequentially_and_restores_only_selection(tmp_path: Pat
     restored = json.loads(config_path.read_text())
     assert (restored["Year"], restored["Round"], restored["Session"]) == (2025, 1, "FP1")
     assert restored["custom"] == {"keep": True}
+    assert config_path.read_bytes().endswith(b"\n")
+    assert restored["separator"] == [500]
+    assert restored["separators"]["2025"] == {"Suzuka": [42]}
     assert restored["separators"]["2026"] == {"FP1": [123.4], "Q": [123.4]}
 
 
@@ -123,3 +127,24 @@ def test_run_jobs_restores_config_when_subprocess_raises(tmp_path: Path) -> None
         run_jobs([AnalysisJob(2026, 1, "FP1")], config_path=config_path, repo_root=tmp_path)
 
     assert json.loads(config_path.read_text()) == original
+
+
+def test_write_config_replace_failure_preserves_original_and_removes_temporary_file(
+    tmp_path: Path,
+) -> None:
+    config_path = tmp_path / "config.json"
+    original_bytes = b'{"Year":2025,"custom":"preserve"}\n'
+    config_path.write_bytes(original_bytes)
+
+    def fail_replace(source, target):
+        assert Path(source).parent == config_path.parent
+        assert Path(target) == config_path
+        raise OSError("replacement failed")
+
+    with patch.object(os, "replace", side_effect=fail_replace), pytest.raises(
+        OSError, match="replacement failed"
+    ):
+        write_config(config_path, {"Year": 2026, "custom": "updated"})
+
+    assert config_path.read_bytes() == original_bytes
+    assert list(tmp_path.iterdir()) == [config_path]

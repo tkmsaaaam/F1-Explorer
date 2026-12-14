@@ -80,7 +80,7 @@ def analysis(request, monkeypatch, tmp_path):
     else:
         monkeypatch.setattr(session_pipeline, "resolve_separators", MagicMock(return_value=SimpleNamespace(
             separators=[], boundaries=[], pending_save=False, source="saved")))
-        monkeypatch.setattr(session_pipeline, "persist_resolution", MagicMock())
+        monkeypatch.setattr(session_pipeline, "persist_resolution", MagicMock(return_value=False))
         monkeypatch.setattr(module, "_circuit_info_or_none", MagicMock(return_value=None))
         monkeypatch.setattr(module, "save_plotly", MagicMock())
         for function in ("plot_flat_out", "plot_ideal_best_pair",
@@ -479,7 +479,7 @@ def test_practice_reuse_tracks_later_qualifying_tyre_input(monkeypatch, tmp_path
         "algorithm": "test", "hash": "same-fp1"})
     monkeypatch.setattr(session_pipeline, "resolve_separators", lambda *args, **kwargs:
                         SimpleNamespace(separators=[], boundaries=[], pending_save=False, source="saved"))
-    monkeypatch.setattr(session_pipeline, "persist_resolution", MagicMock())
+    monkeypatch.setattr(session_pipeline, "persist_resolution", MagicMock(return_value=False))
 
     def get_weekend_session(year, rnd, code):
         try:
@@ -532,13 +532,14 @@ def test_practice_reuse_tracks_later_qualifying_tyre_input(monkeypatch, tmp_path
 
 
 @pytest.mark.parametrize("analysis", SESSIONS[:5], indirect=True)
-@pytest.mark.parametrize("mode", ["force", "refresh", "pending", "save-failure"])
+@pytest.mark.parametrize("mode", ["force", "refresh", "pending", "save-skipped", "save-failure"])
 def test_separator_resolution_persistence_and_post_save_fingerprint(analysis, mode):
     resolution = session_pipeline.resolve_separators.return_value
-    resolution.pending_save = mode == "pending"
+    resolution.pending_save = mode in {"pending", "save-skipped", "save-failure"}
+    session_pipeline.persist_resolution.return_value = mode == "pending"
     before, after = object(), object()
     session_pipeline.build_fingerprint.side_effect = [before, after]
-    if mode == "pending":
+    if resolution.pending_save:
         session_pipeline.should_skip.return_value = True
     if mode == "save-failure":
         session_pipeline.persist_resolution.side_effect = OSError("read only")
@@ -546,11 +547,15 @@ def test_separator_resolution_persistence_and_post_save_fingerprint(analysis, mo
     assert session_pipeline.resolve_separators.call_args.kwargs["refresh"] is (mode == "refresh")
     session_pipeline.persist_resolution.assert_called_once_with(
         resolution, Path("config.json"), analysis.session, refresh=mode == "refresh")
-    if mode == "pending":
+    if resolution.pending_save:
         session_pipeline.should_skip.assert_not_called()
     else:
         assert session_pipeline.should_skip.call_args.kwargs["force"] is (mode in {"force", "refresh"})
-    assert analysis.manifest.call_args.args[1] is (after if mode == "pending" else before)
+    if mode in {"save-failure", "save-skipped"}:
+        analysis.manifest.assert_not_called()
+        assert not manifest_path(analysis.report_dir).exists()
+    else:
+        assert analysis.manifest.call_args.args[1] is (after if mode == "pending" else before)
     assert session_pipeline.build_fingerprint.call_count == (2 if mode == "pending" else 1)
     analysis.report.write.assert_called_once_with(scan_existing=False)
     if mode == "save-failure":

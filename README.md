@@ -329,7 +329,10 @@ also exit nonzero. A load failure or the start of regeneration invalidates the
 success manifest. A success manifest records the report, required PNGs, and any
 Race or Sprint logs written by that run. Existing chart files remain on disk
 for explicit report rebuilds. Optional chart omissions and separator-save
-warnings are recoverable.
+warnings are recoverable. If Practice or Qualifying uses estimated boundaries
+and the save fails or is skipped because another value was saved, the report
+remains available. The analyzer omits the success manifest so the next run
+regenerates the report with the current settings.
 
 ### Refreshing source data
 
@@ -506,9 +509,12 @@ configured corners. If both singular keys contain arrays, lowercase
 `separator` takes priority. Saving an estimate updates its year/location
 entry in `separators`. The singular keys remain available as fallback
 settings for other circuits.
-Only `--refresh-separators` can replace saved boundaries. The report summary
-identifies the fallback used when estimation fails. Configured corner offsets
-apply only when no usable separator distances are available.
+Only `--refresh-separators` can replace saved boundaries. Before saving, the
+analyzer reads the configuration again to preserve boundaries added for the
+same year and location during analysis. If no estimated boundary has both
+a sector and a segment ID, the analyzer keeps the configuration unchanged
+and uses the fallback order above. The report summary identifies the fallback
+used. Configured corner offsets apply only when no usable distances are available.
 
 Session lookup in the season index must be unambiguous: the FastF1 event name
 selects one meeting, falling back to the event location only when names are

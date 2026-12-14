@@ -152,11 +152,14 @@ def run_session(
         persisted = False
         if separator_resolution is not None:
             try:
-                persist_resolution(separator_resolution, CONFIG_PATH, session,
-                                   refresh=refresh_separators)
-                persisted = separator_resolution.pending_save
+                persisted = persist_resolution(
+                    separator_resolution, CONFIG_PATH, session, refresh=refresh_separators
+                )
             except Exception as exception:
                 log.warning("automatic separators were not saved", error=str(exception))
+            if separator_resolution.pending_save and not persisted:
+                # The config hash cannot identify the boundaries used in this report.
+                return 0
         if complete and session_input is not None:
             if persisted:
                 # A successful save is the only thing that changes the
