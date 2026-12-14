@@ -1,7 +1,9 @@
+from collections import Counter, defaultdict
 import datetime
 import json
 import os
 import time
+from typing import Literal, NamedTuple
 
 import fastf1
 import plotly.graph_objects as go
@@ -177,30 +179,37 @@ def __save_winners(log, start_year: int = 2000, end_year: int = datetime.datetim
     log.info(f"Saved winners table to {output_path}")
 
 
-def __save_count(log, start_year: int = 2000, end_year: int = datetime.datetime.now().year - 1):
-    gp_data = load_gp_data()
-    w: dict[str, dict[int, int]] = {}
-    for year, season_winners in gp_data.items():
-        y = int(year)
-        for gp in season_winners.values():
-            winner = gp.get("winner")
-            w.setdefault(winner, {}).setdefault(y, 0)
-            w[winner][y] += 1
+class _WinCount(NamedTuple):
+    name: str | None
+    total: int
+    by_year: Counter[int]
 
-    all_years = sorted({y for yd in w.values() for y in yd})
-    driver_totals = sorted(
-        [(driver, sum(yd.values()), yd) for driver, yd in w.items()],
-        key=lambda x: x[1],
-        reverse=True,
-    )
-    drivers_col = [d for d, _, _ in driver_totals]
-    totals_col = [t for _, t, _ in driver_totals]
-    years_cols = [[yd.get(y, 0) for _, _, yd in driver_totals] for y in all_years]
-    cell_values = [drivers_col, totals_col] + years_cols
-    headers = ["Driver", "Total"] + [str(y) for y in all_years]
-    num_rows = len(drivers_col)
-    row_colors = ["#ffffff" if i % 2 == 0 else "#f9f9f9" for i in range(num_rows)]
-    color_matrix = [row_colors for _ in range(len(headers))]
+
+def _win_counts(
+    gp_data: dict, field: Literal["winner", "team"],
+) -> tuple[list[int], list[_WinCount]]:
+    """Rank all cached wins by total, keeping first appearance order for ties."""
+    counts: defaultdict[str | None, Counter[int]] = defaultdict(Counter)
+    for year, races in gp_data.items():
+        season = int(year)
+        for race in races.values():
+            counts[race.get(field)][season] += 1
+
+    years = sorted({year for wins in counts.values() for year in wins})
+    rows = [_WinCount(name, wins.total(), wins) for name, wins in counts.items()]
+    rows.sort(key=lambda row: row.total, reverse=True)
+    return years, rows
+
+
+def _save_win_table(field: Literal["winner", "team"], heading: str, output_path: str) -> None:
+    years, rows = _win_counts(load_gp_data(), field)
+    headers = [heading, "Total"] + [str(year) for year in years]
+    names = [row.name for row in rows]
+    totals = [row.total for row in rows]
+    year_columns = [[row.by_year[year] for row in rows] for year in years]
+    cell_values = [names, totals] + year_columns
+    row_colors = ["#ffffff" if i % 2 == 0 else "#f9f9f9" for i in range(len(rows))]
+    color_matrix = [row_colors for _ in headers]
     fig = go.Figure(
         data=[
             go.Table(
@@ -210,50 +219,19 @@ def __save_count(log, start_year: int = 2000, end_year: int = datetime.datetime.
                     values=cell_values, fill=go.table.cells.Fill(color=color_matrix), align='center'),)],
         layout=go.Layout(autosize=True, margin=go.layout.Margin(autoexpand=True)),
     )
-    base_dir = f"./images/winners-{start_year}-{end_year}"
-    output_path = f"{base_dir}/count.png"
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     fig.write_image(output_path, width=1920, height=2160)
+
+
+def __save_count(log, start_year: int = 2000, end_year: int = datetime.datetime.now().year - 1):
+    output_path = f"./images/winners-{start_year}-{end_year}/count.png"
+    _save_win_table("winner", "Driver", output_path)
     log.info(f"Saved count table to {output_path}")
 
 
 def __save_team_count(log, start_year: int = 2000, end_year: int = datetime.datetime.now().year - 1):
-    gp_data = load_gp_data()
-    w: dict[str, dict[int, int]] = {}
-    for year, season_winners in gp_data.items():
-        y = int(year)
-        for gp in season_winners.values():
-            winner = gp.get("team")
-            w.setdefault(winner, {}).setdefault(y, 0)
-            w[winner][y] += 1
-
-    all_years = sorted({y for yd in w.values() for y in yd})
-    driver_totals = sorted(
-        [(driver, sum(yd.values()), yd) for driver, yd in w.items()],
-        key=lambda x: x[1],
-        reverse=True,
-    )
-    drivers_col = [d for d, _, _ in driver_totals]
-    totals_col = [t for _, t, _ in driver_totals]
-    years_cols = [[yd.get(y, 0) for _, _, yd in driver_totals] for y in all_years]
-    cell_values = [drivers_col, totals_col] + years_cols
-    headers = ["Team", "Total"] + [str(y) for y in all_years]
-    num_rows = len(drivers_col)
-    row_colors = ["#ffffff" if i % 2 == 0 else "#f9f9f9" for i in range(num_rows)]
-    color_matrix = [row_colors for _ in range(len(headers))]
-    fig = go.Figure(
-        data=[
-            go.Table(
-                header=go.table.Header(
-                    values=headers, fill=go.table.header.Fill(color='lightgrey'), align='center'),
-                cells=go.table.Cells(
-                    values=cell_values, fill=go.table.cells.Fill(color=color_matrix), align='center'),)],
-        layout=go.Layout(autosize=True, margin=go.layout.Margin(autoexpand=True)),
-    )
-    base_dir = f"./images/winners-{start_year}-{end_year}"
-    output_path = f"{base_dir}/team_count.png"
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
-    fig.write_image(output_path, width=1920, height=2160)
+    output_path = f"./images/winners-{start_year}-{end_year}/team_count.png"
+    _save_win_table("team", "Team", output_path)
     log.info(f"Saved constructors table to {output_path}")
 
 
