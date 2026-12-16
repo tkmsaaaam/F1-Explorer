@@ -265,3 +265,67 @@ for (let index = 0; index < 5; index++) {
 """.replace("FIXTURE", json.dumps({"populated": populated, "missing": missing}))
     result = subprocess.run(["node", "-"], input=harness, text=True, capture_output=True, timeout=15)
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("kind", ["practiceBest", "qualifyingBest"])
+def test_best_comparison_switches_units_and_range_after_sector_change(tmp_path, kind):
+    if shutil.which("node") is None:
+        pytest.skip("Node.js is required for the embedded JavaScript test")
+    import pandas as pd
+
+    from f1_explorer.visualizations.practice_comparison import make_practice_best
+    from f1_explorer.visualizations.qualifying_best import make_qualifying_best
+
+    session = SimpleNamespace(name="Practice 1" if kind == "practiceBest" else "Qualifying",
+                              laps=pd.DataFrame({
+                                  "Driver": ["AAA", "BBB"], "IsAccurate": [True, True],
+                                  "LapTime": pd.to_timedelta([90, 91], unit="s"),
+                                  "Sector1Time": pd.to_timedelta([20, 21], unit="s"),
+                                  "Sector2Time": pd.to_timedelta([30, 30], unit="s"),
+                                  "Sector3Time": pd.to_timedelta([40, 40], unit="s"),
+                              }))
+    figure = (make_practice_best(session) if kind == "practiceBest"
+              else make_qualifying_best(session, periods=[]))
+    with patch("f1_explorer.visualizations.report._plotly_js", return_value=""):
+        html = SessionReport(session, tmp_path).write().read_text()
+    script = re.findall(r"<script>(.*?)</script>", html, re.S)[-1]
+    harness = r"""
+const assert = require("node:assert/strict");
+const figure = FIXTURE;
+const events = {};
+const node = {dataset: {}, on(name, fn) {events[name] = fn;}};
+global.document = {
+  getElementById() {return {textContent: JSON.stringify(figure)};},
+  querySelectorAll(selector) {return selector === ".zoomable-image" ? [] : [node];},
+};
+global.window = {Plotly: {
+  async newPlot(node, data) {node.data = data;},
+  update(node, traces, layout) {
+    node.visible = traces.visible;
+    node.axis = layout;
+    if (traces.y) traces.y.forEach((y, i) => {node.data[i].y = y;});
+  },
+}};
+SCRIPT
+Promise.resolve().then(() => {
+  const [metrics, modes] = figure.layout.updatemenus;
+  function click(button) {
+    if (button.execute !== false) window.Plotly.update(node, ...button.args);
+    events.plotly_buttonclicked({button});
+  }
+  click(modes.buttons[1]);
+  click(metrics.buttons[1]);
+  assert.deepEqual(node.visible, [true, false, true]);
+  assert.equal(node.axis["updatemenus[1].active"], 0);
+  assert.equal(node.axis["yaxis.title.text"], "Time [s]");
+  click(modes.buttons[1]);
+  assert.deepEqual(node.visible, [false, true, true]);
+  assert.equal(node.axis["yaxis.title.text"], "Best time ratio [%]");
+  assert.deepEqual(node.axis["yaxis.range"], [98.95, 106.05]);
+  click(modes.buttons[0]);
+  assert.equal(node.axis["yaxis.title.text"], "Time [s]");
+  assert.deepEqual(node.axis["yaxis.range"], [19.79, 21.21]);
+}).catch(error => {console.error(error); process.exitCode = 1;});
+""".replace("FIXTURE", figure.to_json()).replace("SCRIPT", script)
+    result = subprocess.run(["node", "-"], input=harness, text=True, capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stderr

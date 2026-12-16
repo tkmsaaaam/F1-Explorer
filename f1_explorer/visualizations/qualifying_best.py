@@ -75,6 +75,7 @@ def make_qualifying_best(session, *, periods: QualifyingPeriods | None = None):
              "cells.values": [None, None, cells]},
             {"title.text": label + ("（有効なタイムなし）" if not times else ""),
              "yaxis.autorange": False,
+             "yaxis.title.text": "Time [s]", "updatemenus[1].active": 0,
              "yaxis.range": bar_range(times),
              "xaxis.categoryarray": drivers},
         ]))

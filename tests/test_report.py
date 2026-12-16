@@ -344,7 +344,7 @@ class SessionReportTest(unittest.TestCase):
             self.assertIn("id=\"summary\"", html)
             self.assertNotIn("id=\"additional-figures\"", html)
             self.assertIn("plotly-container", html)
-            self.assertIn(".plotly-container.qualifying-best", html)
+            self.assertIn(".plotly-container.best-comparison", html)
             self.assertIn("data:image/png;base64,", html)
             self.assertIn("zoomable-image", html)
             self.assertNotIn('data-image-path=', html)
@@ -354,8 +354,6 @@ class SessionReportTest(unittest.TestCase):
             self.assertIn('output.value = `${low.toFixed(3)} – ${high.toFixed(3)}`', html)
             self.assertNotIn("figure.layout.yaxis.rangeslider", html)
             self.assertIn('node.on("plotly_buttonclicked"', html)
-            self.assertIn('window.Plotly.restyle(node, {visible}, [index])', html)
-            self.assertIn('axisUpdate["yaxis.range"]', html)
             self.assertIn("const explicitYAxisRange", html)
             self.assertIn('event["yaxis.autorange"] !== true', html)
             self.assertIn('"yaxis.range": [Math.max(...allYValues), Math.min(...allYValues)]', html)
@@ -532,7 +530,8 @@ class SessionReportTest(unittest.TestCase):
             ("raceLapTime", 'class="r02-rules"'),
             ("practiceSpeed", 'class="speed-rules"'),
             ("qualifyingSpeed", 'class="speed-rules"'),
-            ("qualifyingBest", 'class="plotly-container qualifying-best"'),
+            ("practiceBest", 'class="plotly-container best-comparison"'),
+            ("qualifyingBest", 'class="plotly-container best-comparison"'),
         )
         with TemporaryDirectory() as temporary:
             root = Path(temporary)

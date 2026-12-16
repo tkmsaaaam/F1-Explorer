@@ -174,8 +174,8 @@ def _render_card(item: ReportItem, heading: str, spec_anchor: str | None = None)
         classes = "plotly-container"
         if is_table:
             classes += " table"
-        if figure_kind == "qualifyingBest":
-            classes += " qualifying-best"
+        if figure_kind in ("practiceBest", "qualifyingBest"):
+            classes += " best-comparison"
         if figure_kind == "raceLapTime":
             body.append('''<div class="r02-rules"><strong>マーカーの見方</strong><table><thead><tr><th>ラップ開始時の状況</th><th>クリーンラップ</th><th>非クリーンラップ</th></tr></thead><tbody><tr><th>前走車とのギャップが2.000秒以内</th><td><span class="r02-swatch r02-close-clean"></span>白塗り＋チームカラー枠</td><td><span class="r02-swatch r02-close-unclean"></span>白塗り＋細い黒枠</td></tr><tr><th>2.000秒超またはギャップ不明</th><td><span class="r02-swatch r02-normal-clean"></span>チームカラー塗り</td><td><span class="r02-swatch r02-normal-unclean"></span>チームカラー塗り＋細い黒枠</td></tr></tbody></table><p>前走車は順位ではなく、ラップ開始時点で直前にコントロールラインを通過した車です。非クリーンラップにはSC・VSC・黄旗、ピットイン／アウト、計測精度不足などを含みます。判定はラップ開始時点を基準とし、ラップ途中で追いついたケースは含みません。</p></div>''')
         if figure_kind in ("qualifyingSpeed", "practiceSpeed"):

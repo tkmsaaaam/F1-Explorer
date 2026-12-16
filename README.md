@@ -223,6 +223,12 @@ periods cannot be determined, both charts use every non-pit lap in the session
 instead, and the per-period choices in the best-time and speed charts show no
 valid time.
 
+In Practice, Qualifying, and Sprint Qualifying, the best-time comparison
+rescales the vertical axis when switching between seconds and percentages.
+Selecting a lap, sector, or qualifying period restores the time view.
+In Practice, unavailable timing or speed measurements leave only the
+corresponding choice empty.
+
 The two ideal-best charts in Practice, Qualifying, and Sprint Qualifying show
 the same drivers in session order. A driver needs a valid fastest lap and a
 valid time for each sector among their accurate laps. Both charts are empty

@@ -31,7 +31,7 @@ main { width: 100%; margin: 0 auto; padding: 1rem clamp(1rem, 2vw, 2rem) 4rem; }
 .zoomable-image { cursor: zoom-in; }
 .plotly-container { min-height: 640px; height: 640px; width: 100%; max-width: 100%; overflow-x: hidden; }
 .plotly-container.table { min-height: 900px; height: 900px; }
-.plotly-container.qualifying-best { min-height: 1500px; height: 1500px; }
+.plotly-container.best-comparison { min-height: 1500px; height: 1500px; }
 .y-range-controls { display: grid; grid-template-columns: auto minmax(8rem, 1fr) auto; align-items: center; gap: .75rem; margin: 0 3rem .5rem 4rem; color: #4d5966; font-size: .82rem; }
 .y-range-values { min-width: 12rem; text-align: right; font-variant-numeric: tabular-nums; }
 .dual-range { position: relative; height: 1.4rem; }
@@ -60,7 +60,7 @@ main { width: 100%; margin: 0 auto; padding: 1rem clamp(1rem, 2vw, 2rem) 4rem; }
     const lineChart = !table && !telemetry && !trackMap && Array.isArray(figure.data) &&
       figure.data.some((trace) => (trace.type === "scatter" || trace.type === "scattergl") &&
         typeof trace.mode === "string" && trace.mode.includes("lines"));
-    const qualifyingBest = figureKind === "qualifyingBest";
+    const bestComparison = ["practiceBest", "qualifyingBest"].includes(figureKind);
     const minimumHeight = table ? 900 : 640;
     figure.layout.height = Math.max(Number(figure.layout.height) || 0, minimumHeight);
     figure.layout.autosize = true;
@@ -119,31 +119,19 @@ main { width: 100%; margin: 0 auto; padding: 1rem clamp(1rem, 2vw, 2rem) 4rem; }
           });
         });
       }
-      if (qualifyingBest) {
-        node.on("plotly_buttonclicked", (event) => {
-          const label = event && event.button ? event.button.label : "";
-          const modes = {
-            "タイム": {visible: [true, false, true], axis: true},
-            "最速比率": {visible: [false, true, true], axis: true},
-          };
-          const mode = modes[label];
-          if (!mode) return;
-          const updates = mode.visible.map((visible, index) =>
-            window.Plotly.restyle(node, {visible}, [index])
-          );
-          Promise.all(updates).then(() => {
-            const values = label === "タイム" ? node.data[0].y : label === "最速比率" ? node.data[1].y : [];
-            const finite = Array.isArray(values) ? values.filter((value) => Number.isFinite(Number(value))).map(Number) : [];
-            const axisUpdate = {"xaxis.visible": mode.axis, "yaxis.visible": mode.axis};
-            if (mode.axis && finite.length) {
-              const low = Math.min(...finite);
-              const high = Math.max(...finite);
-              const padding = Math.max((high - low) * 0.08, high * 0.01);
-              axisUpdate["yaxis.autorange"] = false;
-              axisUpdate["yaxis.range"] = [Math.max(0, low - padding), high + padding];
-            }
-            window.Plotly.relayout(node, axisUpdate);
-          });
+      if (bestComparison) {
+        node.on("plotly_buttonclicked", ({button}) => {
+          if (button.label !== "タイム" && button.label !== "最速比率") return;
+          const [traces, layout] = button.args;
+          const values = node.data[traces.visible.indexOf(true)].y.filter(Number.isFinite);
+          const axis = {...layout, "yaxis.autorange": !values.length};
+          if (values.length) {
+            const low = Math.min(...values);
+            const high = Math.max(...values);
+            const padding = Math.max((high - low) * 0.08, high * 0.01);
+            axis["yaxis.range"] = [Math.max(0, low - padding), high + padding];
+          }
+          window.Plotly.update(node, traces, axis);
         });
       }
       if (lineChart && allYValues.length >= 2) {

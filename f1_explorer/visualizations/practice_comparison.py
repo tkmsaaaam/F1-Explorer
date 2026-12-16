@@ -22,15 +22,21 @@ def _truthy(values):
 
 
 def _valid(laps):
+    if laps.empty or "IsAccurate" not in laps:
+        return laps.iloc[:0]
     result = laps.loc[_truthy(laps["IsAccurate"])]
     return result.loc[~_truthy(result["Deleted"])] if "Deleted" in result else result
 
 
-def _best(session, key):
+def _driver_laps(session):
     laps = _valid(session.laps)
-    if laps.empty:
+    return laps.dropna(subset=["Driver"]) if "Driver" in laps else laps.iloc[:0]
+
+
+def _best(laps, key):
+    if laps.empty or key not in laps:
         return [], [], {}, []
-    values = laps[key].dt.total_seconds()
+    values = pd.to_timedelta(laps[key], errors="coerce").dt.total_seconds()
     valid = laps.loc[values.notna() & (values > 0)].assign(_value=values)
     if valid.empty:
         return [], [], {}, []
@@ -43,10 +49,11 @@ def _best(session, key):
 
 
 def make_practice_best(session):
+    laps = _driver_laps(session)
     combinations = []
     for key, label in (("LapTime", "ラップ"), ("Sector1Time", "S1"),
                        ("Sector2Time", "S2"), ("Sector3Time", "S3")):
-        drivers, values, teams, ratios = _best(session, key)
+        drivers, values, teams, ratios = _best(laps, key)
         cells = [list(range(1, len(drivers) + 1)), drivers,
                  [f"{v:.3f}" for v in values], [f"{r:.3f}%" for r in ratios]]
         combinations.append((label, drivers, values, ratios, cells, driver_team_colors(drivers, teams, session)))
@@ -73,10 +80,11 @@ def make_practice_best(session):
                  [f"{v:.3f} s<br>{r:.3f}%" for v, r in zip(values, ratios)], None],
              "visible": [True, False, True], "cells.values": [None, None, cells]},
             {"title.text": f"{label}（Practice）", "yaxis.autorange": False,
+             "yaxis.title.text": "Time [s]", "updatemenus[1].active": 0,
              "yaxis.range": bar_range(values),
              "xaxis.categoryarray": drivers}]))
-    views = [dict(label="タイム", method="update", args=[{"visible": [True, False, True]}, {"yaxis.title.text": "Time [s]"}]),
-             dict(label="最速比率", method="update", args=[{"visible": [False, True, True]}, {"yaxis.title.text": "Best time ratio [%]"}])]
+    views = [dict(label="タイム", method="update", execute=False, args=[{"visible": [True, False, True]}, {"yaxis.title.text": "Time [s]"}]),
+             dict(label="最速比率", method="update", execute=False, args=[{"visible": [False, True, True]}, {"yaxis.title.text": "Best time ratio [%]"}])]
     fig.update_layout(title="ラップ（Practice）", height=1500, showlegend=False, meta={"f1ExplorerKind": "practiceBest"},
                       xaxis={"title": "Driver", "categoryorder": "array", "categoryarray": first[1]},
                       yaxis={"title": "Time [s]", "tickformat": ".3f", "range": bar_range(first[2]), "autorange": False},
@@ -87,16 +95,16 @@ def make_practice_best(session):
 def make_practice_speed(session):
     metrics = (("SpeedFL", "フィニッシュライン"), ("SpeedI1", "第1中間計測地点"),
                ("SpeedI2", "第2中間計測地点"), ("SpeedST", "スピードトラップ"))
-    laps = _valid(session.laps)
+    laps = _driver_laps(session)
     telemetry_cache = _telemetry_cache(laps)
     tow_context = _TowContext(laps, telemetry_cache, row_source=session.laps)
     fig = go.Figure()
     choices = []
     for key, label in metrics:
-        values = pd.to_numeric(laps[key], errors="coerce") if key in laps else pd.Series(dtype=float)
-        valid = laps.loc[values.notna() & (values > 0)].assign(_value=values)
+        values = pd.to_numeric(laps.get(key, pd.Series(index=laps.index, dtype=float)), errors="coerce")
+        valid = laps.loc[(values > 0) & (values < float("inf"))]
         if valid.empty:
-            choices.append((label, [], [], [], {}, {}))
+            choices.append((label, [], [], [], {}, key))
             continue
         drivers, speeds, teams, tow = _measurement_values(
             valid, key, telemetry_cache, session, tow_context=tow_context,
