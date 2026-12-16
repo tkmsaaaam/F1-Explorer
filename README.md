@@ -243,6 +243,14 @@ in personal-fastest order, with ties ordered by driver-number string. Missing
 telemetry omits the affected series or leaves table cells missing; it does not
 change the fastest-lap reference to another driver.
 
+Corner and mini-segment maps and tables use the last finite, positive distance
+sample (in metres) from the session's fastest lap as the lap endpoint.
+Only distinct boundaries strictly between 0 m and that endpoint divide the lap.
+If no separator falls inside the lap, configured corner offsets are used.
+Filtering leaves saved separators unchanged. If the circuit information,
+fastest lap, or a valid endpoint is unavailable, the report skips these maps
+and tables and continues with the telemetry comparison and other charts.
+
 The five-tab telemetry comparison for Practice, Qualifying, and Sprint Qualifying
 interpolates time deltas on the fastest lap's distance grid, starting at 0 m in
 5 m steps and stopping before its last valid distance. Deltas appear only within

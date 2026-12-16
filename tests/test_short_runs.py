@@ -92,24 +92,14 @@ def test_structured_sector_markers_use_last_saved_mini_segment_boundary() -> Non
         SeparatorBoundary(200.0, 0, 6), SeparatorBoundary(350.0, 0, 7),
         SeparatorBoundary(500.0, 1, 2),
     ]
-    assert _structured_sector_boundary_distances(boundaries) == [350.0, 500.0]
+    assert _structured_sector_boundary_distances(boundaries) == {0: 350.0, 1: 500.0}
 
 
 def test_mini_segment_layout_drops_non_positive_separators() -> None:
-    telemetry = pd.DataFrame({
-        "Distance": [0.0, 200.0],
-        "X": [0.0, 200.0],
-        "Y": [0.0, 0.0],
-    })
-    telemetry.add_distance = lambda: telemetry
-    lap = SimpleNamespace(Driver="VER", get_telemetry=lambda: telemetry)
-    session = SimpleNamespace(
-        laps=SimpleNamespace(pick_fastest=lambda: lap),
-        get_circuit_info=lambda: None,
-    )
     layout = make_mini_segment_layout(
-        session, MagicMock(), {},
+        MagicMock(), MagicMock(), {},
         [{"distance": 0.0, "sector": 0, "segment": 1}, -5.0, SeparatorBoundary(120.0, 0, 2)],
+        end_distance_m=200.0,
     )
     assert layout.distances == [0.0, 120.0, 200.0]
     assert [boundary.distance for boundary in layout.separator_boundaries] == [120.0]
@@ -117,39 +107,50 @@ def test_mini_segment_layout_drops_non_positive_separators() -> None:
 
 @pytest.mark.parametrize("separators,expected", [
     ([SeparatorBoundary(120, 0, 1)], [0, 120, 200]),
-    ([80], [0, 80, 200]),
+    ([80, 300], [0, 80, 200]),
+    ([200, SeparatorBoundary(300, 1, 2)], [0, 105, 200]),
     ([], [0, 105, 200]),
 ])
 def test_mini_segment_layout_uses_corner_offsets_only_as_fallback(separators, expected):
     circuit = SimpleNamespace(corners=pd.DataFrame({"Number": [1], "Distance": [100]}))
-    session = SimpleNamespace(get_circuit_info=lambda: circuit)
-    layout = make_mini_segment_layout(
-        session, MagicMock(), {"1": [5]}, separators,
-        fastest_lap=SimpleNamespace(), telemetry=pd.DataFrame({"Distance": [0, 200]}),
-    )
+    layout = make_mini_segment_layout(circuit, MagicMock(), {"1": [-120, 5, 150]}, separators, end_distance_m=200)
     assert layout.distances == expected
+    assert all(0 < boundary.distance < 200 for boundary in layout.separator_boundaries)
 
 
 def test_mini_segment_layout_projects_structured_boundaries_to_distances() -> None:
-    telemetry = pd.DataFrame({
-        "Distance": [0.0, 100.0, 200.0, 300.0, 400.0],
-        "X": [0.0, 100.0, 200.0, 300.0, 400.0],
-        "Y": [0.0, 0.0, 0.0, 0.0, 0.0],
-    })
-    telemetry.add_distance = lambda: telemetry
-    lap = SimpleNamespace(Driver="VER", get_telemetry=lambda: telemetry)
-    session = SimpleNamespace(
-        laps=SimpleNamespace(pick_fastest=lambda: lap),
-        get_circuit_info=lambda: None,
-    )
     layout = make_mini_segment_layout(
-        session, MagicMock(), {}, [SeparatorBoundary(100.0, 0, 1), SeparatorBoundary(300.0, 1, 2)]
+        MagicMock(), MagicMock(), {}, [SeparatorBoundary(100.0, 0, 1), SeparatorBoundary(300.0, 1, 2)],
+        end_distance_m=400.0,
     )
     assert layout.distances == [0.0, 100.0, 300.0, 400.0]
     assert layout.separator_boundaries[1].sector == 1
 
 
-def test_mini_segment_functions_reuse_supplied_fastest_telemetry(tmp_path: Path) -> None:
+def test_sector_marker_keeps_identity_and_ignores_bad_distance_tail(tmp_path):
+    telemetry = pd.DataFrame({
+        "Distance": [0., 100., 200., np.nan, -1.],
+        "X": [0., 10., 20., 30., 40.],
+        "Y": [0., 1., 2., 3., 4.],
+    })
+    layout = make_mini_segment_layout(
+        MagicMock(), MagicMock(), {}, [SeparatorBoundary(150., 1, 2)], end_distance_m=200.,
+    )
+    with patch("f1_explorer.visualizations.segment_analysis.save_matplotlib") as save:
+        plot_mini_segment_on_circuit(
+            MagicMock(), MagicMock(), layout, "mini_segments", show_sector_boundaries=True,
+            fastest_lap=SimpleNamespace(Driver="VER"), telemetry=telemetry, output_dir=tmp_path,
+        )
+    figure = save.call_args.args[0]
+    try:
+        marker = figure.axes[0].texts[-1]
+        assert marker.get_text() == "S2→S3"
+        assert marker.xy == (15., 1.5)
+    finally:
+        plt.close(figure)
+
+
+def test_mini_segment_map_reuses_supplied_fastest_telemetry(tmp_path: Path) -> None:
     telemetry = pd.DataFrame({
         "Distance": [0.0, 100.0, 200.0],
         "X": [0.0, 100.0, 200.0],
@@ -161,7 +162,7 @@ def test_mini_segment_functions_reuse_supplied_fastest_telemetry(tmp_path: Path)
         get_circuit_info=lambda: None,
     )
     layout = make_mini_segment_layout(
-        session, MagicMock(), {}, [], fastest_lap=lap, telemetry=telemetry,
+        MagicMock(), MagicMock(), {}, [], end_distance_m=200,
     )
     assert layout.distances == [0.0, 200.0]
     with patch("f1_explorer.visualizations.segment_analysis.save_matplotlib") as save:
@@ -234,11 +235,8 @@ def test_corner_segment_colors_use_interpolated_fastest_lap_speed() -> None:
         "Distance": [0.0, 100.0, 200.0, 300.0, 400.0],
         "Speed": [50.0, 100.0, 150.0, 200.0, 250.0],
     })
-    telemetry.add_distance = lambda: telemetry
-    fastest_lap = SimpleNamespace(get_car_data=lambda: telemetry)
-
     colors = _corner_segment_colors(
-        fastest_lap,
+        telemetry,
         [100.0, 200.0, 300.0],
         [0.0, 100.0, 200.0, 300.0, 400.0],
     )

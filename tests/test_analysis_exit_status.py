@@ -81,7 +81,7 @@ def analysis(request, monkeypatch, tmp_path):
         monkeypatch.setattr(session_pipeline, "resolve_separators", MagicMock(return_value=SimpleNamespace(
             separators=[], boundaries=[], pending_save=False, source="saved")))
         monkeypatch.setattr(session_pipeline, "persist_resolution", MagicMock(return_value=False))
-        monkeypatch.setattr(module, "_circuit_info_or_none", MagicMock(return_value=None))
+        monkeypatch.setattr(module.segment_analysis, "circuit_info_or_none", MagicMock(return_value=None))
         monkeypatch.setattr(module, "save_plotly", MagicMock())
         for function in ("plot_flat_out", "plot_ideal_best_pair",
                          "plot_speed_and_laptime", "plot_tyre_age_and_laptime"):
@@ -240,6 +240,7 @@ def test_unhandled_failure_propagates_without_new_success_record(analysis, stage
     None,
     pd.DataFrame(),
     pd.DataFrame({"Time": [0, 1]}),
+    pd.DataFrame({"Distance": [float("nan")] * 3}),
     pd.DataFrame({"Distance": [float("nan"), float("inf")]}),
     pd.DataFrame({"Distance": [0, 0]}),
 ])
@@ -253,16 +254,20 @@ def test_missing_fastest_distance_skips_circuit_charts_and_writes_report(analysi
     monkeypatch.setattr(module.segment_analysis, "prepare_segment_car_data", prepare_samples)
     fastest = MagicMock()
     analysis.session.laps.pick_fastest.return_value = fastest
-    module._circuit_info_or_none.return_value = SimpleNamespace(
+    module.segment_analysis.circuit_info_or_none.return_value = SimpleNamespace(
         corners=pd.DataFrame({"Distance": [100.0]}),
     )
-    monkeypatch.setattr(module, "lap_telemetry_without_driver_ahead", MagicMock(return_value=telemetry))
+    monkeypatch.setattr(module.segment_analysis, "lap_telemetry_without_driver_ahead", MagicMock(return_value=telemetry))
 
     assert module.main() == 0
 
     mini_segment.assert_not_called()
     segment_tables.assert_not_called()
     prepare_samples.assert_not_called()
+    comparison = (module.make_telemetry_comparison if analysis.category == "practice"
+                  else module.make_qualifying_telemetry)
+    comparison.assert_called_once_with(analysis.session, car_data_by_driver=None)
+    module.weather.execute.assert_called_once()
     analysis.report.write.assert_called_once()
     analysis.log.warning.assert_any_call("Skipping circuit-dependent analysis without valid fastest-lap distances")
 
@@ -279,14 +284,15 @@ def test_entrypoint_prepares_shared_car_data_only_for_segment_tables(analysis, h
     tables = MagicMock()
     monkeypatch.setattr(module.segment_analysis, 'prepare_segment_car_data', prepare)
     monkeypatch.setattr(module.segment_analysis, 'compute_and_save_segment_tables_plotly', tables)
-    monkeypatch.setattr(module.segment_analysis, 'plot_mini_segment_on_circuit', MagicMock())
+    maps = MagicMock()
+    monkeypatch.setattr(module.segment_analysis, 'plot_mini_segment_on_circuit', maps)
     analysis.session.laps.pick_fastest.return_value = MagicMock()
     if has_circuit:
-        module._circuit_info_or_none.return_value = SimpleNamespace(
-            corners=pd.DataFrame({"Distance": [50.0], "Number": [1]}),
+        module.segment_analysis.circuit_info_or_none.return_value = SimpleNamespace(
+            corners=pd.DataFrame({"Distance": [100.0], "Number": [1]}),
         )
-    monkeypatch.setattr(module, 'lap_telemetry_without_driver_ahead', MagicMock(
-        return_value=pd.DataFrame({'Distance': [0., 100.]})))
+    monkeypatch.setattr(module.segment_analysis, 'lap_telemetry_without_driver_ahead', MagicMock(
+        return_value=pd.DataFrame({'Distance': [0., 100., 250.]})))
 
     assert module.main() == 0
 
@@ -294,11 +300,19 @@ def test_entrypoint_prepares_shared_car_data_only_for_segment_tables(analysis, h
                  else module.make_qualifying_telemetry)
     if has_circuit:
         prepare.assert_called_once_with(analysis.session)
-        assert tables.call_count == 2
+        assert [call.args[3] for call in maps.call_args_list] == ["corners", "mini_segments"]
+        assert maps.call_args_list[0].args[2] == [0, 100, 250]
+        corners, mini = tables.call_args_list
+        assert Path(corners.args[1]).name == "corners"
+        assert corners.args[2] == [0, 100, 250]
+        assert corners.kwargs.get("color_by_corner_speed", False) is (analysis.category == "qualifying")
+        assert Path(mini.args[1]).name == "mini_segments"
+        assert not mini.kwargs.get("color_by_corner_speed", False)
         assert all(call.kwargs['car_data_by_driver'] is shared for call in tables.call_args_list)
         telemetry.assert_called_once_with(analysis.session, car_data_by_driver=shared)
     else:
         prepare.assert_not_called()
+        maps.assert_not_called()
         tables.assert_not_called()
         telemetry.assert_called_once_with(analysis.session, car_data_by_driver=None)
 

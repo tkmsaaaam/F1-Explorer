@@ -130,7 +130,6 @@ def test_entrypoint_ideal_best_pair_uses_one_aggregate_for_both_charts(entrypoin
     for name in ('plot_lap_number_by_timing', 'plot_laptime', 'plot_laptime_by_timing',
                  'plot_laptime_by_lap_number'):
         monkeypatch.setattr(entrypoint.run_volume, name, MagicMock())
-    monkeypatch.setattr(entrypoint, '_circuit_info_or_none', lambda *_: None)
     if entrypoint is analyze_qualifying:
         monkeypatch.setattr(entrypoint, 'qualifying_periods', lambda *_args, **_kwargs: None)
     for name in ('plot_flat_out', 'plot_speed_and_laptime', 'plot_tyre_age_and_laptime'):

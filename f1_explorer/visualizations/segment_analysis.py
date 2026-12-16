@@ -13,6 +13,8 @@ from fastf1.core import CircuitInfo, Session, Lap, Telemetry
 from opentelemetry import trace
 
 from f1_explorer.circuit import circuit_info_or_none
+from f1_explorer.config import Config
+from f1_explorer.driver_numbers import driver_number_key
 from f1_explorer.scalars import as_float, as_seconds
 from f1_explorer.visualizations.output import resolve_output_dir, save_matplotlib, save_plotly_batch
 from f1_explorer.visualizations.segment_metrics import (
@@ -23,7 +25,7 @@ from f1_explorer.visualizations.segment_metrics import (
 )
 from f1_explorer.visualizations.lap_selection import fastest_laps_by_driver
 from f1_explorer.separator_estimator import SeparatorBoundary, coerce_separator_boundary
-from f1_explorer.telemetry import lap_car_data_with_distance, lap_telemetry_without_driver_ahead
+from f1_explorer.telemetry import lap_car_data_with_distance, lap_telemetry_without_driver_ahead, last_valid_distance
 
 tracer = trace.get_tracer(__name__)
 
@@ -34,6 +36,56 @@ class MiniSegmentLayout:
 
     distances: list[float]
     separator_boundaries: list[SeparatorBoundary]
+
+
+def plot_segment_figures(
+        session: Session,
+        config: Config,
+        log: structlog.stdlib.BoundLogger,
+        output_dir: Path,
+        *,
+        color_by_corner_speed: bool = False,
+) -> dict[str, Telemetry] | None:
+    """Draw both maps and table sets, returning car samples for the telemetry comparison."""
+    circuit = circuit_info_or_none(session, log)
+    if circuit is None:
+        return None
+    fastest = session.laps.pick_fastest()
+    if fastest is None:
+        log.info("fastest info is None; skipping circuit-dependent analysis")
+        return None
+
+    telemetry = lap_telemetry_without_driver_ahead(fastest, add_distance=True)
+    end_distance_m = last_valid_distance(telemetry)
+    if end_distance_m is None:
+        log.warning("Skipping circuit-dependent analysis without valid fastest-lap distances")
+        return None
+
+    distances = pandas.to_numeric(circuit.corners["Distance"], errors="coerce")
+    interior = distances[(distances > 0) & (distances < end_distance_m)]
+    corners = [0.0, *sorted(set(interior)), end_distance_m]
+    plot_mini_segment_on_circuit(
+        session, log, corners, "corners", fastest_lap=fastest, telemetry=telemetry, output_dir=output_dir,
+    )
+    car_data = prepare_segment_car_data(session)
+    compute_and_save_segment_tables_plotly(
+        session, str(output_dir / "corners"), corners, log,
+        circuit=circuit, fastest_lap=fastest, car_data_by_driver=car_data,
+        color_by_corner_speed=color_by_corner_speed,
+    )
+    layout = make_mini_segment_layout(
+        circuit, log, config.get_corners(),
+        config.get_separator_boundaries() or config.get_separator(), end_distance_m,
+    )
+    plot_mini_segment_on_circuit(
+        session, log, layout, "mini_segments", show_sector_boundaries=True,
+        fastest_lap=fastest, telemetry=telemetry, output_dir=output_dir,
+    )
+    compute_and_save_segment_tables_plotly(
+        session, str(output_dir / "mini_segments"), layout, log,
+        circuit=circuit, fastest_lap=fastest, car_data_by_driver=car_data,
+    )
+    return car_data
 
 
 CORNER_SPEED_COLORS = {
@@ -59,12 +111,11 @@ def _corner_speed_color(speed: float | None) -> str:
 
 
 def _corner_segment_colors(
-        fastest_lap: Lap,
+        car_data: Telemetry,
         corner_distances: list[float],
         segment_boundaries: list[float],
 ) -> list[str]:
     """Color each segment by the fastest lap's speed at its end corner."""
-    car_data = fastest_lap.get_car_data().add_distance()
     samples = car_data[["Distance", "Speed"]].dropna().sort_values("Distance")
     samples = samples.drop_duplicates(subset="Distance", keep="last")
     if samples.empty:
@@ -209,6 +260,8 @@ def compute_and_save_segment_tables_plotly(
         segment_boundaries: list[float] | MiniSegmentLayout,
         log: structlog.stdlib.BoundLogger,
         *,
+        circuit: CircuitInfo | None = None,
+        fastest_lap: Lap | None = None,
         color_by_corner_speed: bool = False,
         car_data_by_driver: Mapping[str, Telemetry] | None = None,
 ):
@@ -218,6 +271,8 @@ def compute_and_save_segment_tables_plotly(
         filename_base: ファイル名のprefix
         segment_boundaries: セグメントの境界値一覧
         log: ロガー
+        circuit: 取得済みのサーキット情報
+        fastest_lap: セッション最速周
         color_by_corner_speed: コーナー通過速度で行を着色する
         car_data_by_driver: 再利用済みの車両サンプル（キーは車番）
     """
@@ -243,7 +298,8 @@ def compute_and_save_segment_tables_plotly(
                 # indistinguishable from a silently dropped driver.
                 log.warning(f"Segment boundary times unavailable for driver {driver_number}.")
 
-    circuit = circuit_info_or_none(session, log)
+    if circuit is None:
+        circuit = circuit_info_or_none(session, log)
     if circuit is None:
         return
     durations_by_driver = segment_durations(driver_times)
@@ -252,12 +308,17 @@ def compute_and_save_segment_tables_plotly(
 
     abbreviations = [session.get_driver(d).Abbreviation for d in drivers]
     row_colors = [CORNER_SPEED_COLORS["unavailable"]] * len(segment_rows)
-    if color_by_corner_speed:
+    if fastest_lap is None:
         fastest_lap = session.laps.pick_fastest()
-        if fastest_lap is not None and not fastest_lap.empty:
+    best_driver_number = (
+        driver_number_key(fastest_lap.DriverNumber)
+        if fastest_lap is not None and not fastest_lap.empty else None
+    )
+    if color_by_corner_speed:
+        if best_driver_number is not None:
             try:
                 row_colors = _corner_segment_colors(
-                    fastest_lap,
+                    car_data_by_driver[best_driver_number],
                     [float(distance) for distance in circuit.corners.Distance],
                     segment_boundaries,
                 )
@@ -292,11 +353,9 @@ def compute_and_save_segment_tables_plotly(
     table_figures.append(fig_ranks)
     table_paths.append(f"{filename_base}_ranks.png")
 
-    best = session.laps.pick_fastest()
-    if best is None or best.empty:
+    if best_driver_number is None:
         save_tables()
         return
-    best_driver_number = str(best.DriverNumber)
     best_durations = durations_by_driver.get(best_driver_number)
     if not best_durations or all(value is None for value in best_durations):
         log.warning("Fastest lap driver has insufficient segment data.")
@@ -315,54 +374,41 @@ def compute_and_save_segment_tables_plotly(
 
 @tracer.start_as_current_span("make_mini_segment_layout")
 def make_mini_segment_layout(
-        session: Session,
+        circuit: CircuitInfo,
         log: structlog.stdlib.BoundLogger,
         corner_map: dict[str, list[float]],
         separators: Sequence[Any],
-        *, fastest_lap: Lap | None = None, telemetry: Telemetry | None = None,
+        end_distance_m: float,
 ) -> MiniSegmentLayout:
     """Build one shared distance/identity definition for mini segments."""
-    fastest_lap = fastest_lap if fastest_lap is not None else session.laps.pick_fastest()
-    if fastest_lap is None:
-        return MiniSegmentLayout([], [])
-    car_data = telemetry if telemetry is not None else lap_telemetry_without_driver_ahead(
-        fastest_lap, add_distance=True
-    )
-    if car_data is None or car_data.empty or "Distance" not in car_data:
-        return MiniSegmentLayout([], [])
-
-    segment_boundaries = [0.0, float(car_data.iloc[-1].Distance)]
     separator_boundaries: list[SeparatorBoundary] = []
     separator_distances: list[float] = []
     for item in separators:
         if not isinstance(item, (SeparatorBoundary, Mapping)):
             try:
                 distance = float(item)
-            except (TypeError, ValueError):
+            except (OverflowError, TypeError, ValueError):
                 continue
-            # Same positive-distance policy as coerce_separator_boundary: a
-            # separator at or before the 0.0 start boundary is not a segment.
-            if math.isfinite(distance) and distance > 0:
+            if 0 < distance < end_distance_m:
                 separator_distances.append(distance)
             continue
         boundary = coerce_separator_boundary(item)
-        if boundary is not None:
+        if boundary is not None and boundary.distance < end_distance_m:
             separator_boundaries.append(boundary)
             separator_distances.append(float(boundary.distance))
 
-    if separator_distances:
-        segment_boundaries.extend(separator_distances)
-    elif corner_map:
-        circuit_info = circuit_info_or_none(session, log)
-        if circuit_info is not None:
-            for corner in circuit_info.corners.itertuples(index=False):
-                for offset in corner_map.get(str(corner.Number), []):
-                    try:
-                        segment_boundaries.append(float(corner.Distance) + float(offset))
-                    except (OverflowError, TypeError, ValueError):
-                        continue
+    if not separator_distances and corner_map:
+        for corner in circuit.corners.itertuples(index=False):
+            for offset in corner_map.get(str(corner.Number), []):
+                try:
+                    distance = float(corner.Distance) + float(offset)
+                except (OverflowError, TypeError, ValueError):
+                    continue
+                if 0 < distance < end_distance_m:
+                    separator_distances.append(distance)
 
-    distances = sorted({round(distance, 6) for distance in segment_boundaries if math.isfinite(distance)})
+    interior = {round(distance, 6) for distance in separator_distances}
+    distances = [0.0, *sorted(d for d in interior if 0 < d < end_distance_m), end_distance_m]
     log.info("mini segment layout", distances=distances)
     return MiniSegmentLayout(distances, separator_boundaries)
 
@@ -423,13 +469,17 @@ def plot_mini_segment_on_circuit(
 
     if show_sector_boundaries:
         structured = _structured_sector_boundary_distances(separator_boundaries)
-        sector_distances = (
-            structured if structured is not None
-            else _sector_boundary_distances(fastest_lap, car_data)
-        )
-        for label, distance in zip(("S1→S2", "S2→S3"), sector_distances):
-            point_x = float(np.interp(distance, car_data.Distance, car_data.X))
-            point_y = float(np.interp(distance, car_data.Distance, car_data.Y))
+        if structured is None:
+            structured = dict(enumerate(_sector_boundary_distances(fastest_lap, car_data)))
+        points = car_data[["Distance", "X", "Y"]].dropna()
+        points = points[np.isfinite(points).all(axis=1) & (points.Distance >= 0)]
+        points = points.sort_values("Distance").drop_duplicates("Distance")
+        for sector, distance in structured.items():
+            if points.empty or not points.Distance.iloc[0] <= distance <= points.Distance.iloc[-1]:
+                continue
+            label = f"S{sector + 1}→S{sector + 2}"
+            point_x = float(np.interp(distance, points.Distance, points.X))
+            point_y = float(np.interp(distance, points.Distance, points.Y))
             ax.scatter(
                 [point_x], [point_y], s=150, marker='o', facecolors='white',
                 edgecolors='#00a6ff', linewidths=2.5, zorder=10,
@@ -448,7 +498,7 @@ def plot_mini_segment_on_circuit(
 
 def _structured_sector_boundary_distances(
         boundaries: Sequence[Any] | None,
-) -> list[float] | None:
+) -> dict[int, float] | None:
     """Get S1/S2 ends from stored identities, not from a fastest-lap clock."""
     if boundaries is None:
         return None
@@ -456,11 +506,11 @@ def _structured_sector_boundary_distances(
               if boundary is not None]
     if not parsed:
         return None
-    result = []
+    result = {}
     for sector in (0, 1):
         candidates = [item for item in parsed if item.sector == sector]
         if candidates:
-            result.append(max(candidates, key=lambda item: (item.segment, item.distance)).distance)
+            result[sector] = max(candidates, key=lambda item: (item.segment, item.distance)).distance
     return result
 
 

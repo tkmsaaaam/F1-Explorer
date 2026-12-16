@@ -59,6 +59,24 @@ def _tables(session, **kwargs):
     return captured
 
 
+def test_segment_figures_reuse_circuit_and_fastest_lap(tmp_path):
+    session, laps = _session()
+    laps["1"].DriverNumber = 1.0
+    telemetry = pd.DataFrame({"Distance": [0, 50, 100, 150]})
+    config = MagicMock()
+    config.get_separator_boundaries.return_value = [75]
+    with patch.object(segment_analysis, "lap_telemetry_without_driver_ahead", return_value=telemetry), \
+            patch.object(segment_analysis, "plot_mini_segment_on_circuit"), \
+            patch.object(segment_analysis, "save_plotly_batch") as save:
+        segment_analysis.plot_segment_figures(session, config, MagicMock(), tmp_path, color_by_corner_speed=True)
+
+    session.get_circuit_info.assert_called_once()
+    session.laps.pick_fastest.assert_called_once()
+    assert [len(call.args[0]) for call in save.call_args_list] == [3, 3]
+    colors = save.call_args_list[0].args[0][0].data[0].cells.fill.color[0]
+    assert colors[0] == segment_analysis.CORNER_SPEED_COLORS["medium_low"]
+
+
 @pytest.mark.parametrize('no_reference', [False, True])
 def test_shared_samples_match_standalone_tables_and_reduce_reads(no_reference):
     session, laps = _session(no_reference=no_reference)
@@ -103,7 +121,7 @@ def test_one_car_read_serves_tables_and_five_tabs():
     assert shared_tables == standalone_tables
     assert shared_tabs == standalone_tabs
     assert {number: laps[number].get_car_data.call_count for number in ('1', '2', '3')} == {
-        '1': 3, '2': 1, '3': 1}
+        '1': 1, '2': 1, '3': 1}
     assert len(shared_tabs['data']) == 10
     delta_visible = shared_tabs['layout']['updatemenus'][0]['buttons'][0]['args'][0]['visible']
     assert [trace['name'] for trace, visible in zip(shared_tabs['data'], delta_visible) if visible] == [
