@@ -32,6 +32,12 @@ main { width: 100%; margin: 0 auto; padding: 1rem clamp(1rem, 2vw, 2rem) 4rem; }
 .plotly-container { min-height: 640px; height: 640px; width: 100%; max-width: 100%; overflow-x: hidden; }
 .plotly-container.table { min-height: 900px; height: 900px; }
 .plotly-container.best-comparison { min-height: 1500px; height: 1500px; }
+.driver-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; min-width: 0; padding: .75rem 1rem; border: 1px solid #d9dee5; border-radius: 6px; background: #f5f7fa; }
+.driver-filter legend { font-weight: 600; }
+.driver-filter label, .driver-filter button { cursor: pointer; font-size: .9rem; }
+.driver-filter input { accent-color: #145da0; vertical-align: middle; }
+.driver-filter button { padding: .3rem .65rem; color: #145da0; background: white; border: 1px solid #b8c4d1; border-radius: 4px; }
+.driver-filter p { width: 100%; margin: 0; color: #4d5966; }
 .y-range-controls { display: grid; grid-template-columns: auto minmax(8rem, 1fr) auto; align-items: center; gap: .75rem; margin: 0 3rem .5rem 4rem; color: #4d5966; font-size: .82rem; }
 .y-range-values { min-width: 12rem; text-align: right; font-variant-numeric: tabular-nums; }
 .dual-range { position: relative; height: 1.4rem; }
@@ -47,6 +53,51 @@ main { width: 100%; margin: 0 auto; padding: 1rem clamp(1rem, 2vw, 2rem) 4rem; }
 <script>@@PLOTLY_JS@@</script>
 <script>
 (function() {
+  const addDriverFilter = (node, trace, numbers, labels) => {
+    const headers = trace.header.values, values = trace.cells.values, colors = trace.cells.fill.color;
+    const controls = document.createElement("fieldset");
+    controls.className = "driver-filter";
+    const legend = document.createElement("legend");
+    legend.textContent = "表示するドライバー";
+    controls.append(legend);
+    const hint = document.createElement("p");
+    hint.textContent = "ラップタイムを表示するドライバーを選択してください。";
+    hint.hidden = numbers.length > 0;
+    const update = () => {
+      const columns = [0];
+      inputs.forEach((input, i) => { if (input.checked) columns.push(i + 1); });
+      hint.hidden = columns.length > 1;
+      window.Plotly.restyle(node, {
+        "header.values": [columns.map(i => headers[i])],
+        "cells.values": [columns.map(i => values[i])],
+        "cells.fill.color": [columns.map(i => colors[i])],
+      }, [0]);
+    };
+    for (const [text, checked] of [["全選択", true], ["全解除", false]]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = text;
+      button.addEventListener("click", () => {
+        inputs.forEach(input => { input.checked = checked; });
+        update();
+      });
+      controls.append(button);
+    }
+    const inputs = numbers.map((number, i) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = number;
+      input.checked = true;
+      input.addEventListener("change", update);
+      label.append(input, " " + labels[i]);
+      controls.append(label);
+      return input;
+    });
+    controls.append(hint);
+    node.parentNode.insertBefore(controls, node);
+  };
+
   const render = (node) => {
     if (node.dataset.rendered) return;
     const source = document.getElementById(node.dataset.plotlySource);
@@ -89,7 +140,22 @@ main { width: 100%; margin: 0 auto; padding: 1rem clamp(1rem, 2vw, 2rem) 4rem; }
         });
       }
     }
+    let driverLabels;
+    if (figureKind === "raceLapTimeTable") {
+      const header = figure.data[0].header;
+      const names = header.values.slice(1);
+      driverLabels = figure.layout.meta.driverNumbers.map((number, i) => {
+        const prefix = `#${number}`;
+        return names[i] === prefix ? prefix : `${prefix} ${names[i]}`;
+      });
+      names.forEach((name, i) => {
+        if (names.indexOf(name) !== names.lastIndexOf(name)) header.values[i + 1] = driverLabels[i];
+      });
+    }
     window.Plotly.newPlot(node, figure.data || [], figure.layout || {}, {responsive: true, displaylogo: false, scrollZoom: trackMap}).then(() => {
+      if (figureKind === "raceLapTimeTable") {
+        addDriverFilter(node, figure.data[0], figure.layout.meta.driverNumbers, driverLabels);
+      }
       if (figureKind === "trackMapComparison") {
         const meta = figure.layout.meta;
         let selectedDriver = meta.selectedDriver;

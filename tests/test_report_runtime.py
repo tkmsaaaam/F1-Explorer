@@ -329,3 +329,78 @@ Promise.resolve().then(() => {
 """.replace("FIXTURE", figure.to_json()).replace("SCRIPT", script)
     result = subprocess.run(["node", "-"], input=harness, text=True, capture_output=True, timeout=15)
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("header, label", [("ALT", "#7 ALT"), ("#7", "#7")])
+def test_race_laptime_table_driver_selection(tmp_path, header, label):
+    if shutil.which("node") is None:
+        pytest.skip("Node.js is required for the embedded JavaScript test")
+    with patch("f1_explorer.visualizations.report._plotly_js", return_value=""):
+        html = SessionReport(SimpleNamespace(name="Sprint"), tmp_path).write().read_text()
+    script = re.findall(r"<script>(.*?)</script>", html, re.S)[-1]
+    harness = r'''
+const assert = require("node:assert/strict");
+const headers = ["Lap", "DUP", "DRIVER_HEADER", "DUP"];
+const values = [["1", "2"], ["80.0<br>(5.000<br>85.000)", "81"], ["82", ""], ["83", "84"]];
+const colors = [["grey","grey"], ["red","red"], ["yellow","grey"], ["white","white"]];
+const table = {type:"table", header:{values:headers}, cells:{values, fill:{color:colors}}};
+const meta = {f1ExplorerKind:"raceLapTimeTable", driverNumbers:["44","7","1"]};
+const nodes = ["race", "other"].map(key => ({
+  dataset:{plotlySource:key}, on(){}, parentNode:{insertBefore(el) {this.controls = el;}},
+}));
+global.document = {
+  getElementById(key) {
+    return {textContent:JSON.stringify({data:[table], layout:key === "race" ? {meta} : {}})};
+  },
+  querySelectorAll(selector) {return selector === ".zoomable-image" ? [] : nodes;},
+  createElement(tag) {
+    return {tag, children:[], append(...items) {this.children.push(...items);},
+            addEventListener(name, fn) {this[name] = fn;}};
+  },
+};
+global.window = {Plotly:{
+  newPlot(node, data) {node.data = data; return Promise.resolve();},
+  restyle(node, update, indices) {
+    assert.deepEqual(indices, [0]);
+    const trace = node.data[0];
+    [trace.header.values] = update["header.values"];
+    [trace.cells.values] = update["cells.values"];
+    [trace.cells.fill.color] = update["cells.fill.color"];
+  },
+}};
+SCRIPT
+Promise.resolve().then(() => {
+  assert.equal(nodes[1].parentNode.controls, undefined);
+  const elements = nodes[0].parentNode.controls.children;
+  const labels = elements.filter(el => el.tag === "label");
+  const inputs = labels.map(label => label.children[0]);
+  const hint = elements.find(el => el.tag === "p");
+  const click = text => elements.find(el => el.textContent === text).click();
+  const toggle = number => {
+    const input = inputs.find(input => input.value === number);
+    input.checked = !input.checked;
+    input.change();
+  };
+  assert.deepEqual(labels.map(label => label.children[1].trim()), ["#44 DUP", "DRIVER_LABEL", "#1 DUP"]);
+  function check(columns) {
+    const trace = nodes[0].data[0];
+    assert.deepEqual(inputs.map(input => input.checked), inputs.map((_,i) => columns.includes(i+1)));
+    assert.deepEqual(trace.header.values, columns.map(i => ["Lap", "#44 DUP", "DRIVER_HEADER", "#1 DUP"][i]));
+    assert.deepEqual(trace.cells.values, columns.map(i => values[i]));
+    assert.deepEqual(trace.cells.fill.color, columns.map(i => colors[i]));
+    assert.equal(hint.hidden, columns.length !== 1);
+  }
+  check([0,1,2,3]);
+  toggle("7"); check([0,1,3]);
+  toggle("44"); check([0,3]);
+  toggle("1"); check([0]);
+  toggle("7"); check([0,2]);
+  click("全解除"); check([0]);
+  assert.match(hint.textContent, /選択/);
+  toggle("1"); check([0,3]);
+  toggle("44"); check([0,1,3]);
+  click("全選択"); check([0,1,2,3]);
+}).catch(error => {console.error(error); process.exitCode=1;});
+'''.replace("DRIVER_HEADER", header).replace("DRIVER_LABEL", label).replace("SCRIPT", script)
+    result = subprocess.run(["node", "-"], input=harness, text=True, capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stderr

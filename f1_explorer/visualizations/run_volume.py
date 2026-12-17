@@ -157,7 +157,7 @@ def plot_laptime(
         _save_laptime_sections(session, log, sections, output_dir, exclude_pit_laps=exclude_pit_laps)
         return
 
-    table, heights = _make_laptime_table(
+    table, heights, driver_numbers = _make_laptime_table(
         session,
         session.laps,
         "Qualifying" if periods is not None else "Lap",
@@ -167,6 +167,8 @@ def plot_laptime(
         data=[table],
         layout=go.Layout(autosize=True, margin=go.layout.Margin(l=10, r=10, t=20, b=20, autoexpand=True)),
     )
+    if _is_race_session(session):
+        fig.update_layout(meta={"f1ExplorerKind": "raceLapTimeTable", "driverNumbers": driver_numbers})
     image_height = max(1200, sum(heights) + 80)
     save_plotly(fig, resolve_output_dir(session, output_dir) / "laptime_table.png", log,
                 width=1920, height=image_height)
@@ -209,16 +211,19 @@ def _make_laptime_table(
         section_label: str,
         *,
         exclude_pit_laps: bool = False,
-) -> tuple[go.Table, list[int]]:
+) -> tuple[go.Table, list[int], list[str]]:
     if exclude_pit_laps:
         laps = _laps_without_pit_laps(laps)
 
     race = _is_race_session(session)
     present_drivers = {str(driver_number) for driver_number in laps.DriverNumber.unique()}
     driver_numbers = [driver_number for driver_number in session.drivers if str(driver_number) in present_drivers]
-    header = [f"{section_label} Lap"] + [
-        session.get_driver(driver_number).Abbreviation for driver_number in driver_numbers
-    ]
+    header = ["Lap" if race else f"{section_label} Lap"]
+    for driver_number in driver_numbers:
+        abbreviation = session.get_driver(driver_number).Abbreviation
+        if race and (pandas.isna(abbreviation) or not str(abbreviation).strip()):
+            abbreviation = f"#{driver_number}"
+        header.append(abbreviation)
     max_laps = max((
         len(laps[laps.DriverNumber.astype(str) == str(driver_number)])
         for driver_number in driver_numbers
@@ -281,7 +286,7 @@ def _make_laptime_table(
     return go.Table(
         header=go.table.Header(values=header, fill=go.table.header.Fill(color='lightgrey'), align='center'),
         cells=go.table.Cells(values=cells, fill=go.table.cells.Fill(color=colors), align='center'),
-    ), heights
+    ), heights, [str(number) for number in driver_numbers]
 
 
 def _laps_without_pit_laps(laps: pandas.DataFrame) -> pandas.DataFrame:
@@ -314,10 +319,10 @@ def _lap_start_dates(session: Session, laps: pandas.DataFrame) -> pandas.Series:
 def _save_laptime_sections(session: Session, log: structlog.stdlib.BoundLogger, sections: list[tuple[str, Laps]],
                             output_dir: str | Path | None, *, exclude_pit_laps: bool) -> None:
     prepared = [
-        (label, *_make_laptime_table(session, laps, label, exclude_pit_laps=exclude_pit_laps))
+        _make_laptime_table(session, laps, label, exclude_pit_laps=exclude_pit_laps)
         for label, laps in sections
     ]
-    row_heights = [max(320, sum(heights) + 100) for _, _, heights in prepared]
+    row_heights = [max(320, sum(heights) + 100) for _, heights, _ in prepared]
     fig = make_subplots(
         rows=len(sections), cols=1,
         specs=[[{"type": "table"}] for _ in sections],
@@ -325,7 +330,7 @@ def _save_laptime_sections(session: Session, log: structlog.stdlib.BoundLogger, 
         row_heights=row_heights,
         vertical_spacing=0.04,
     )
-    for row, (_, table, _) in enumerate(prepared, start=1):
+    for row, (table, _, _) in enumerate(prepared, start=1):
         fig.add_trace(table, row=row, col=1)
     fig.update_layout(autosize=True, margin=go.layout.Margin(l=10, r=10, t=40, b=20, autoexpand=True))
     save_plotly(fig, resolve_output_dir(session, output_dir) / "laptime_table.png", log,

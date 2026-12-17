@@ -558,3 +558,40 @@ def test_qualifying_lap_cells_keep_derived_pit_intervals():
     assert _race_lap_cells(laps, "Qualifying") == [
         "80.0<br>(5.000<br>75.000)", "81.0<br>(20.000<br>61.000)",
     ]
+
+
+@pytest.mark.parametrize("name", ["Race", "Sprint", "Practice 1", "Qualifying"])
+def test_laptime_table_driver_selection_preserves_exported_columns(name, tmp_path):
+    laps = _laps(["1", "44", "7"], [1, 1, 1])
+    laps["Compound"] = ["SOFT", "HARD", "MEDIUM"]
+    session = SimpleNamespace(
+        name=name, laps=laps, drivers=[44, 99, 7, 1],
+        get_driver=lambda n: SimpleNamespace(Abbreviation="ALT" if n == 7 else "DUP"),
+    )
+    with patch.object(run_volume.go.Figure, "write_image", autospec=True) as export:
+        plot_laptime(session, MagicMock(), output_dir=tmp_path)
+    figure, path = export.call_args.args
+    assert path == tmp_path / "laptime_table.png"
+    if name in ("Race", "Sprint"):
+        assert figure.layout.meta == {"f1ExplorerKind": "raceLapTimeTable", "driverNumbers": ["44", "7", "1"]}
+    else:
+        assert figure.layout.meta is None
+    table = figure.data[0]
+    assert list(table.header.values[1:]) == ["DUP", "ALT", "DUP"]
+    if name in ("Race", "Sprint"):
+        assert table.header.values[0] == "Lap"
+    assert [column[0] for column in table.cells.values] == ["1", "81.0", "82.0", "80.0"]
+    assert [column[0] for column in table.cells.fill.color[1:]] == [
+        run_volume.constants.compound_color[compound] for compound in ("HARD", "MEDIUM", "SOFT")
+    ]
+
+
+@pytest.mark.parametrize("abbreviation", [pandas.NA, float("nan"), "  "])
+def test_race_laptime_table_uses_number_for_missing_abbreviation(abbreviation):
+    session = SimpleNamespace(
+        name="Race", laps=_laps(["7"], [1]), drivers=["7"],
+        get_driver=lambda _: SimpleNamespace(Abbreviation=abbreviation),
+    )
+    with patch.object(run_volume, "save_plotly") as save:
+        plot_laptime(session, MagicMock(), output_dir="test-output")
+    assert list(save.call_args.args[0].data[0].header.values) == ["Lap", "#7"]

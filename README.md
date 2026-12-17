@@ -179,6 +179,33 @@ Session analyses write independent offline reports to
 updated when a session report is written. To rebuild it from existing reports,
 run `python -m f1_explorer.visualizations.report_index` from the repository root.
 
+To preview a selection of session reports under the GitHub Pages project path,
+start with an empty directory and rebuild the index there. Replace the example
+path with a report you have generated. Run these commands from the repository
+root with the virtual environment active.
+
+```bash
+preview=$(mktemp -d)
+site="$preview/F1-Explorer"
+session='2026/21_Las Vegas/Qualifying'
+mkdir -p "$site/$session"
+cp "reports/$session/report.html" "$site/$session/"
+python -c 'import sys; from f1_explorer.visualizations.report_index import build_index; build_index(sys.argv[1])' "$site"
+du -sh "$site"
+find "$site" -type f
+python -m http.server 8000 --bind 127.0.0.1 --directory "$preview"
+```
+
+Open `http://127.0.0.1:8000/F1-Explorer/` and follow the report link. For an
+offline check, open the staged `index.html` directly with networking disabled
+and toggle a chart legend. Repeat the copy step for each selected session
+before rebuilding the index. Keep only the new index and the selected HTML
+files. Review embedded data before sharing. The preview does not publish
+anything. For [branch-based GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site),
+put the contents of `$site` at the root of a dedicated `gh-pages` branch and
+select that branch and `/(root)` in Settings → Pages. GitHub supplies the
+`/F1-Explorer/` prefix.
+
 The pit-time table counts stops with matching consecutive laps and complete,
 chronologically ordered pit-in, lap-start, and pit-out timestamps. With no valid
 stops, it shows count 0 and `—` for the mean, minimum, and maximum. Missing lap
@@ -216,6 +243,13 @@ When adding a report figure that needs chart-specific behavior, set
 defines its five tabs and sets `telemetryComparison` so the report skips the
 generic line-chart range sliders.
 The report applies table styling when the figure contains a Plotly table trace.
+
+In the Race and Sprint HTML lap-time table (R-08), use the checkboxes labeled
+with each driver's number and abbreviation to compare drivers. If the abbreviation
+is missing, the checkbox and column header show only the number. All drivers
+start selected. Clear all (全解除) keeps the lap column and shows a prompt.
+Select all (全選択) restores the original columns. The selection works offline
+and the PNG saved during analysis always includes every driver in the table.
 
 In Qualifying and Sprint Qualifying, the lap-time table and time-axis chart
 show laps from Q1-Q3 (SQ1-SQ3) and leave out pit-in and pit-out laps. If the
