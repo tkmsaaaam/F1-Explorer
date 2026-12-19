@@ -67,7 +67,7 @@ def test_persistent_segment_failure_still_leaves_reference_missing():
 @pytest.mark.parametrize("missing", ["Time", "Speed", "Throttle", "Brake", "nGear"])
 def test_missing_channel_only_omits_its_tab(missing):
     session, _, frames = make_session()
-    frames[1].drop(columns=missing, inplace=True)
+    del frames[1][missing]
     figure = build(session)
     assert len(figure.data) == 9
     buttons = figure.layout.updatemenus[0].buttons
@@ -83,7 +83,7 @@ def test_unavailable_telemetry_is_not_retried(failure):
     if failure == "error":
         laps[1].get_car_data.side_effect = ValueError("unavailable")
     else:
-        frames[1].drop(index=frames[1].index, inplace=True)
+        laps[1].get_car_data.return_value.add_distance.return_value = frames[1].iloc[:0]
     assert len(build(session).data) == 5
     laps[1].get_car_data.assert_called_once_with()
 
@@ -245,7 +245,7 @@ def test_equal_time_samples_are_not_backward_progress():
 
 def test_missing_reference_time_does_not_change_reference_driver():
     session, _, frames = make_session()
-    frames[0].drop(columns="Time", inplace=True)
+    del frames[0]["Time"]
     figure = build(session)
     assert tab_traces(figure, 0) == []
     for tab_index in range(1, 5):
@@ -299,7 +299,7 @@ def test_track_map_initially_shows_only_first_speed_driver():
 def test_track_map_missing_channels_are_independent(missing):
     _, _, frames = make_session()
     if missing in ("Speed", "nGear"):
-        frames[0].drop(columns=missing, inplace=True)
+        del frames[0][missing]
         frames[1][missing] = np.nan
     elif missing == "all":
         for frame in frames:
@@ -308,8 +308,7 @@ def test_track_map_missing_channels_are_independent(missing):
         for frame in frames:
             frame["X"] = np.inf
     elif missing == "empty":
-        for frame in frames:
-            frame.drop(index=frame.index, inplace=True)
+        frames = [frame.iloc[:0] for frame in frames]
     figure = build_track_map(frames)
     if missing == "nGear":
         assert [trace.meta["metric"] for trace in figure.data] == ["Speed", "Speed"]
@@ -370,7 +369,8 @@ def test_every_tab_completely_defines_axis_state(missing):
     session, _, frames = make_session()
     if missing:
         for frame in frames:
-            frame.drop(columns=["Speed", "Throttle", "Brake", "nGear", "Time"], inplace=True)
+            for channel in ("Speed", "Throttle", "Brake", "nGear", "Time"):
+                del frame[channel]
     figure = build(session)
     for index, button in enumerate(figure.layout.updatemenus[0].buttons):
         update = button.args[1]

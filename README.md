@@ -41,26 +41,29 @@ The repository is organized into the following components:
 
 ## Setup
 
-### Prerequisites
+Use [mise](https://mise.jdx.dev/) to manage Python 3.15 and the standard
+library's `venv` to isolate dependencies in `.venv`. The repository pins
+Python 3.15.3 in [`.python-version`](.python-version) and FastF1 3.10.0
+and pandas 3.1.2 in [`requirements.txt`](requirements.txt).
+FastF1 3.10 requires pandas 3.x on Python 3.15.
 
-Use a Python version compatible with the pinned dependencies in `requirements.txt`. The primary dependency is the **FastF1** library.
-
-### Installation
-
-Clone the repository and install the dependencies listed in [requirements.txt](requirements.txt):
+Run these commands from the repository root in a fresh shell. If you have
+a Python 3.14 virtual environment, move it aside before creating the new one.
 
 ```bash
-pip install -r requirements.txt
+mise install "python@$(cat .python-version)"
+mise exec "python@$(cat .python-version)" -- python -m venv .venv
+source .venv/bin/activate
+python -m pip install --only-binary=cryptography -r requirements.txt
+python -m pip check
 ```
+
+The explicit version also works when mise's automatic `.python-version`
+detection is disabled. On Intel Macs the binary option avoids a local Rust
+build of FastF1's `cryptography` dependency. In subsequent shells, run
+`source .venv/bin/activate` before using the `python` commands below.
 
 ## Tests and coverage
-
-Install development dependencies in a virtual environment from the repository root:
-
-```bash
-python -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-```
 
 Node.js must be available on PATH for the report HTML JavaScript tests.
 Those tests are skipped when Node.js is unavailable.
@@ -384,7 +387,7 @@ regenerates the report with the current settings.
 
 ### Refreshing source data
 
-Verification for this workflow covers FastF1 3.9.0. FastF1 stores HTTP responses in a
+FastF1 3.10.0 stores HTTP responses in a
 stage 1 SQLite cache and parsed API data in stage 2 `.ff1pkl` files. Normal
 loading can reuse both. The HTTP cache uses a 12-hour expiry,
 cache-control, and stale responses on request errors. Cache file timestamps,

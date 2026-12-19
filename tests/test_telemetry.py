@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import warnings
-
 from unittest.mock import Mock
 
 import pandas as pd
@@ -15,7 +13,7 @@ def test_driver_ahead_free_lap_telemetry_matches_fastf1(frequency, monkeypatch):
     from fastf1.core import Lap, Session, Telemetry
 
     monkeypatch.setattr(Telemetry, "TELEMETRY_FREQUENCY", frequency)
-    start = pd.Timestamp("2026-01-01", tz="UTC")
+    start = pd.Timestamp("2026-01-01")
     class Event(dict):
         def get_session_date(self, *_args, **_kwargs):
             return start
@@ -53,17 +51,12 @@ def test_driver_ahead_free_lap_telemetry_matches_fastf1(frequency, monkeypatch):
         return self.assign(DriverAhead="", DistanceToDriverAhead=float("nan"))
 
     monkeypatch.setattr(Telemetry, "add_driver_ahead", counted)
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore", message="The 'generic' unit for NumPy timedelta is deprecated.*",
-            category=DeprecationWarning, module=r"fastf1\.core",
-        )
-        expected = lap.get_telemetry()
-        assert ahead_calls
-        ahead_calls.clear()
-        actual = lap_telemetry_without_driver_ahead(lap)
-        distance_expected = expected.add_distance()
-        distance_actual = lap_telemetry_without_driver_ahead(lap, add_distance=True)
+    expected = lap.get_telemetry()
+    assert ahead_calls
+    ahead_calls.clear()
+    actual = lap_telemetry_without_driver_ahead(lap)
+    distance_expected = expected.add_distance()
+    distance_actual = lap_telemetry_without_driver_ahead(lap, add_distance=True)
 
     assert ahead_calls == []
     required = ["Time", "Distance", "Speed", "X", "Y", "nGear"]

@@ -233,7 +233,8 @@ def test_telemetry_tab_updates_replace_previous_axis_state():
     session, _, frames = make_session()
     populated = build(session).to_plotly_json()["layout"]["updatemenus"][0]["buttons"]
     for frame in frames:
-        frame.drop(columns=["Speed", "Throttle", "Brake", "nGear", "Time"], inplace=True)
+        for channel in ("Speed", "Throttle", "Brake", "nGear", "Time"):
+            del frame[channel]
     missing = build(session).to_plotly_json()["layout"]["updatemenus"][0]["buttons"]
     harness = r"""
 const assert = require("node:assert/strict");

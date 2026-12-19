@@ -771,11 +771,11 @@ class WriteSessionLogs(unittest.TestCase):
                 ["2026-01-01 00:02:00", "2026-01-01 00:01:00", "2026-01-01 00:03:00"],
                 format="%Y-%m-%d %H:%M:%S"),
             "Lap": [3, 2, 4],
-            "Category": ["Other", "Flag", "Flag"],
+            "Category": ["Other", "Flag", None],
             "Flag": [None, "YELLOW", "CLEAR"],
             "Scope": [None, "Track", "Track"],
-            "RacingNumber": [None, None, None],
-            "Message": ["FIRST", "SECOND", "THIRD"],
+            "RacingNumber": [None, "44", None],
+            "Message": ["FIRST", None, "THIRD"],
         })
         session = SimpleNamespace(race_control_messages=messages)
         with tempfile.TemporaryDirectory() as tmp:
@@ -784,9 +784,9 @@ class WriteSessionLogs(unittest.TestCase):
             content = (logs_path / "race_control.txt").read_text(encoding="utf-8")
 
         self.assertEqual(
-            "2026-01-01 00:03:00 : 4 : Flag : CLEAR : Track : None : THIRD\n"
+            "2026-01-01 00:03:00 : 4 : None : CLEAR : Track : None : THIRD\n"
             "2026-01-01 00:02:00 : 3 : Other : None : None : None : FIRST\n"
-            "2026-01-01 00:01:00 : 2 : Flag : YELLOW : Track : None : SECOND\n",
+            "2026-01-01 00:01:00 : 2 : Flag : YELLOW : Track : 44 : None\n",
             content)
 
 

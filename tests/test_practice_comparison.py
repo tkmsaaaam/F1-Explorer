@@ -102,7 +102,7 @@ def test_no_columns_or_accuracy_flag_gives_empty_comparison(make_figure):
 
 def test_missing_measurements_only_empty_the_affected_choices():
     session = _session(with_team=False)
-    session.laps.drop(columns=["Sector1Time", "SpeedI1"], inplace=True)
+    session.laps = session.laps.drop(columns=["Sector1Time", "SpeedI1"])
     session.laps.loc[0, "SpeedFL"] = float("inf")
     best = make_practice_best(session)
     assert list(best.data[0].y) == [90, 91]

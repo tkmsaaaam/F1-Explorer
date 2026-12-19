@@ -86,24 +86,7 @@ def _telemetry_cache(laps):
 def _tow_mask(lap_index, telemetry_cache):
     """Classify each sample from another car's interpolated passage time at that distance."""
 
-    driver, target = telemetry_cache[lap_index]
-    target_distance = target["Distance"].to_numpy(dtype=float)
-    target_time = target["Date"].astype("int64").to_numpy(dtype=float)
-    tow = np.zeros(len(target), dtype=bool)
-    threshold_ns = _TOW_THRESHOLD_SECONDS * 1_000_000_000
-    for other_index, (other_driver, other) in telemetry_cache.items():
-        if other_index == lap_index or other_driver == driver or len(other) < 2:
-            continue
-        other_distance = other["Distance"].to_numpy(dtype=float)
-        overlap = ((target_distance >= other_distance[0]) &
-                   (target_distance <= other_distance[-1]))
-        if not overlap.any():
-            continue
-        other_time = other["Date"].astype("int64").to_numpy(dtype=float)
-        passage_time = np.interp(target_distance[overlap], other_distance, other_time)
-        gap = target_time[overlap] - passage_time
-        tow[overlap] |= (gap > 0) & (gap <= threshold_ns)
-    return tow
+    return _tow_mask_prepared(lap_index, _prepared_telemetry(telemetry_cache))
 
 
 def _indexed_laps(laps):
@@ -115,14 +98,21 @@ def _indexed_laps(laps):
 
 
 def _prepared_telemetry(telemetry_cache):
-    """Cache numeric distance and nanosecond timestamp arrays for one figure build."""
+    """Cache distances and nanoseconds relative to one shared session timestamp."""
     prepared = {}
+    origin_ns = None
     for lap_index, (driver, telemetry) in telemetry_cache.items():
+        times_ns = telemetry["Date"].dt.as_unit("ns").astype("int64").to_numpy()
+        # Subtract before converting to float so interpolation retains subsecond precision.
+        if times_ns.size:
+            if origin_ns is None:
+                origin_ns = times_ns[0]
+            times_ns = times_ns - origin_ns
         prepared[lap_index] = (
             driver,
             telemetry,
             telemetry["Distance"].to_numpy(dtype=float),
-            telemetry["Date"].astype("int64").to_numpy(dtype=float),
+            times_ns.astype(float),
         )
     return prepared
 
@@ -179,26 +169,27 @@ def _tow_at_measurement(lap_index, key, telemetry_cache, session, lap_rows=None,
     if lap is None:
         return None
     if key == "SpeedFL":
-        sample = telemetry.iloc[-1]
+        position = -1
     else:
         field = {"SpeedI1": "Sector1SessionTime", "SpeedI2": "Sector2SessionTime"}[key]
         when = lap.get(field)
         if pd.isna(when) or not hasattr(session, "t0_date"):
             return None
         target = session.t0_date + when
-        sample = telemetry.iloc[(telemetry["Date"] - target).abs().argmin()]
+        position = (telemetry["Date"] - target).abs().argmin()
     if prepared is None:
         prepared = _prepared_telemetry(telemetry_cache)
+    _, _, distances, times_ns = prepared[lap_index]
+    distance = distances[position]
     best = None
     for other_index, (other_driver, other) in telemetry_cache.items():
         _, _, other_distances, other_times = prepared[other_index]
         if other_index == lap_index or other_driver == lap.get("Driver") or len(other_distances) < 2:
             continue
-        distance = float(sample["Distance"])
         if distance < other_distances[0] or distance > other_distances[-1]:
             continue
         other_time = np.interp(distance, other_distances, other_times)
-        gap = (float(sample["Date"].value) - other_time) / 1_000_000_000
+        gap = (times_ns[position] - other_time) / 1_000_000_000
         if 0 < gap <= _TOW_THRESHOLD_SECONDS and (best is None or gap < best[1]):
             best = (other_driver, gap)
     return best

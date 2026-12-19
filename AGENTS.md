@@ -28,18 +28,21 @@ A Python project that analyzes lap and telemetry data from FastF1 to generate ch
 
 ## Running and Validating Changes
 
-Run commands from the repository root so relative paths resolve correctly. Use the Python interpreter from the existing `.venv` when available.
+Run commands from the repository root so relative paths resolve correctly. Use mise for Python 3.15 (pinned in `.python-version`) and the repository's `.venv` for FastF1 3.10.x and pandas 3.x. Follow the README setup steps if the environment is missing or uses another Python minor version. Check `.venv/bin/python --version` before installing dependencies.
+
+FastF1 3.10 telemetry uses timezone-naive UTC timestamps with microsecond resolution. Convert timestamps to the intended unit before comparing integer values against time thresholds.
 
 ```bash
 # Install dependencies when setup is needed
-python -m pip install -r requirements.txt
+.venv/bin/python -m pip install --only-binary=cryptography -r requirements.txt
+.venv/bin/python -m pip check
 
 # Run relevant tests (adjust the filename for the change)
-python -m pytest tests/test_report.py -q -W error::DeprecationWarning
+.venv/bin/python -m pytest tests/test_report.py -q -W error::DeprecationWarning
 
 # Run the full test suite with coverage
-python -m coverage run -m pytest tests -q -W error::DeprecationWarning
-python -m coverage report -m
+.venv/bin/python -m coverage run -m pytest tests -q -W error::DeprecationWarning
+.venv/bin/python -m coverage report -m
 ```
 
 - Install pytest from `requirements.txt` when setting up the development environment.

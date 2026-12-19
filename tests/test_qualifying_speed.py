@@ -30,6 +30,32 @@ def test_tow_is_classified_at_each_telemetry_distance():
     assert _tow_mask(1, cache).tolist() == [False, False, False]
 
 
+def test_tow_uses_seconds_across_datetime_resolutions():
+    target = _telemetry([10, 13, 15], [200, 310, 290])
+    other = _telemetry([10, 10, 13], [190, 300, 280])
+    target["Date"] = target["Date"].dt.as_unit("us")
+    other["Date"] = other["Date"].dt.as_unit("ns")
+    cache = {0: ("AAA", target), 1: ("BBB", other)}
+    laps = pd.DataFrame({"Driver": ["AAA", "BBB"]})
+    context = _TowContext(laps, cache)
+    assert context.mask(0).tolist() == [False, False, True]
+    assert context.at_measurement(0, "SpeedFL", cache, SimpleNamespace(laps=laps)) == ("BBB", 2.0)
+
+
+def test_interpolated_tow_includes_exactly_two_seconds_at_modern_dates():
+    start = pd.Timestamp("2026-01-01")
+    target = _telemetry([0, 1, 3], [200, 310, 290])
+    other = _telemetry([0, 2, 3], [190, 300, 280])
+    target["Date"] = start + pd.to_timedelta([0, 1_000_000, 3_000_015], unit="us")
+    other["Date"] = start + pd.to_timedelta([14, 2_000_016, 3_000_000], unit="us")
+    other["Distance"] = [190.0, 210.0, 400.0]
+    cache = {0: ("AAA", target), 1: ("BBB", other)}
+    laps = pd.DataFrame({"Driver": ["AAA", "BBB"]})
+    context = _TowContext(laps, cache)
+    assert context.mask(0)[-1]
+    assert context.at_measurement(0, "SpeedFL", cache, SimpleNamespace(laps=laps)) == ("BBB", 2.0)
+
+
 def test_tow_context_preserves_threshold_and_caches_each_decision(monkeypatch):
     cache = {
         0: ("AAA", _telemetry([10, 11, 12], [200, 310, 290])),

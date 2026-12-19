@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import warnings
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -228,7 +227,7 @@ def test_fastf1_distance_lookup_skips_driver_ahead_and_preserves_telemetry(
 
     monkeypatch.setattr(Telemetry, "TELEMETRY_FREQUENCY", frequency)
 
-    session_date = pd.Timestamp("2026-01-01", tz="UTC")
+    session_date = pd.Timestamp("2026-01-01")
 
     class Event(dict):
         def get_session_date(self, *_args, **_kwargs):
@@ -286,15 +285,7 @@ def test_fastf1_distance_lookup_skips_driver_ahead_and_preserves_telemetry(
         return telemetry.assign(DriverAhead="", DistanceToDriverAhead=float("nan"))
 
     monkeypatch.setattr(Telemetry, "add_driver_ahead", add_driver_ahead)
-    # FastF1's numeric telemetry resampling uses pandas' deprecated generic timedelta unit.
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore",
-            message="The 'generic' unit for NumPy timedelta is deprecated.*",
-            category=DeprecationWarning,
-            module=r"fastf1\.core",
-        )
-        expected = lap.get_telemetry().add_distance()
+    expected = lap.get_telemetry().add_distance()
     assert ahead_calls
     ahead_calls.clear()
 
@@ -309,14 +300,7 @@ def test_fastf1_distance_lookup_skips_driver_ahead_and_preserves_telemetry(
         def __len__(self):
             return 1
 
-    with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore",
-            message="The 'generic' unit for NumPy timedelta is deprecated.*",
-            category=DeprecationWarning,
-            module=r"fastf1\.core",
-        )
-        lookup, track_length = build_distance_lookup(SimpleNamespace(laps=Laps()))
+    lookup, track_length = build_distance_lookup(SimpleNamespace(laps=Laps()))
     result = lookup[("1", 1)]
     assert not ahead_calls
     assert track_length == pytest.approx(float(expected["Distance"].iloc[-1]))

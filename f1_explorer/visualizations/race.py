@@ -631,11 +631,15 @@ def _write_log_lines(log_path: str, rows: Iterable[tuple[str, ...]]) -> None:
 
 @tracer.start_as_current_span("write_messages")
 def write_messages(session: Session, logs_path: str) -> None:
+    def log_text(value: object) -> str:
+        # pandas 3 infers string columns with NaN for missing FastF1 fields.
+        return "None" if pandas.isna(value) else str(value)
+
     Path(logs_path).mkdir(parents=True, exist_ok=True)
     messages = session.race_control_messages.sort_values('Time')
     rows = (
-        (str(row.Time), str(row.Lap), str(row.Category), str(row.Flag), str(row.Scope),
-         str(row.RacingNumber), str(row.Message))
+        (str(row.Time), str(row.Lap), log_text(row.Category), log_text(row.Flag),
+         log_text(row.Scope), log_text(row.RacingNumber), log_text(row.Message))
         for row in messages.itertuples(index=False)
     )
     _write_log_lines(f"{logs_path}/race_control.txt", rows)
