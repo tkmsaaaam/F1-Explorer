@@ -88,15 +88,13 @@ def run_session(
     fingerprint = build_fingerprint(entrypoint, entrypoint.resolve().parent) if is_race else None
     with tracer.start_as_current_span("session.load"):
         try:
-            if is_race:
-                session.load()
-            else:
-                session.load(messages=False)
+            # FastF1 derives deleted laps from race control messages.
+            session.load()
         except Exception:
             invalidate_success_manifest(report_dir)
             raise
     complete = session_is_finished(session)
-    session_input = session_input_fingerprint(session, include_messages=is_race) if complete else None
+    session_input = session_input_fingerprint(session, include_messages=True) if complete else None
     separator_resolution = None
     if SESSION_TABLE[config.get_session()].uses_separators:
         # Load first: resolve_separators needs loaded laps, and the unsaved

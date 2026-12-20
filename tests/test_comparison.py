@@ -251,8 +251,8 @@ def test_comparison_acquires_same_named_round_and_session_for_both_years(tmp_pat
         call(config["Year"], config["RoundName"], config["Session"]),
         call(config["Year"] - 1, config["RoundName"], config["Session"]),
     ]
-    current.load.assert_called_once_with(messages=False)
-    previous.load.assert_called_once_with(messages=False)
+    current.load.assert_called_once_with()
+    previous.load.assert_called_once_with()
 
 
 @pytest.mark.parametrize("event_settings", [{}, {"RoundName": " "}, {"RoundName": 1}])

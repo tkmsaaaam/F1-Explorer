@@ -1,7 +1,8 @@
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
-import structlog
+import pandas as pd
 from fastf1.core import Session
+from fastf1.exceptions import DataNotLoadedError
 from opentelemetry import trace
 
 from f1_explorer.visualizations.output import WarningLoggerLike, save_matplotlib
@@ -11,6 +12,14 @@ tracer = trace.get_tracer(__name__)
 
 @tracer.start_as_current_span("execute")
 def execute(session: Session, log: WarningLoggerLike, dir_path: str):
+    try:
+        data = session.weather_data
+    except DataNotLoadedError:
+        log.warning("Weather data unavailable; skipping weather charts")
+        return
+    if "Time" not in data or data["Time"].isna().all():
+        log.warning("No weather observation times; skipping weather charts")
+        return
     plot_weather(session, log, 'AirTemp', f"{dir_path}/air_temp.png")
     plot_weather(session, log, 'TrackTemp', f"{dir_path}/track_temp.png")
     plot_weather(session, log, 'WindSpeed', f"{dir_path}/wind_speed.png")
@@ -26,13 +35,16 @@ def plot_weather(session: Session, log: WarningLoggerLike, key: str, filepath: s
         key: キー
         filepath: 保存先のパス
     """
+    weather = session.weather_data.dropna(subset=["Time"]).sort_values("Time")
+    values = pd.to_numeric(weather[key], errors="coerce") if key in weather else None
+    if values is None or values.isna().all():
+        log.warning(f"Weather data missing {key}; skipping chart")
+        return
     fig, ax = plt.subplots(figsize=(12.8, 7.2), dpi=150, layout='tight')
     try:
         plt.tight_layout()
-        weather = session.weather_data.sort_values('Time')
-
         x = list((session.date + weather.Time).values)
-        y = weather[key].to_list()
+        y = values.to_numpy(dtype=float, na_value=float("nan"))
         ax.plot(x, y)
         ax.set_xlabel("Time [UTC, HH:MM]")
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))

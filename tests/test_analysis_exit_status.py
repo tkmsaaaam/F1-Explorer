@@ -201,7 +201,7 @@ def test_unfinished_or_unhashable_input_writes_report_without_success_manifest(a
 
     if status == "Finished":
         session_pipeline.session_input_fingerprint.assert_called_once_with(
-            analysis.session, include_messages=analysis.category == "race")
+            analysis.session, include_messages=True)
     else:
         session_pipeline.session_input_fingerprint.assert_not_called()
     assert session_pipeline.build_fingerprint.call_count == 1
@@ -419,9 +419,9 @@ def test_load_options_and_manifest_outputs_keep_session_contract(analysis):
     analysis.report.write.assert_called_once_with(scan_existing=False)
     analysis.manifest.assert_called_once()
     is_race = analysis.category == "race"
-    analysis.session.load.assert_called_once_with(**({} if is_race else {"messages": False}))
+    analysis.session.load.assert_called_once_with()
     session_pipeline.session_input_fingerprint.assert_called_once_with(
-        analysis.session, include_messages=is_race)
+        analysis.session, include_messages=True)
     assert session_pipeline.build_fingerprint.call_count == 1
     args, kwargs = analysis.manifest.call_args
     assert args[2] == {

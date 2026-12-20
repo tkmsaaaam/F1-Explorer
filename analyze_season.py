@@ -255,7 +255,7 @@ def __main():
                 pass
             any_started = True
             try:
-                session = fastf1.get_session(config.get_year(), str(event.EventName), str(session_name))
+                session = fastf1.get_session(config.get_year(), round_number, str(session_name))
                 session.load(laps=True, telemetry=False, weather=False, messages=True)
                 if code in {"R", "S"}:
                     try:

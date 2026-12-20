@@ -189,7 +189,7 @@ def _collect_tyres(
                 span.set_attribute("year", year)
                 span.set_attribute("round", race_number)
                 if not reusing_current:
-                    session.load(weather=False, messages=False, telemetry=False)
+                    session.load(weather=False, messages=True, telemetry=False)
             with tracer.start_as_current_span("weekend.tyre.session_aggregate") as span:
                 span.set_attribute("session", session_name)
                 span.set_attribute("year", year)

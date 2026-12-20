@@ -63,6 +63,21 @@ detection is disabled. On Intel Macs the binary option avoids a local Rust
 build of FastF1's `cryptography` dependency. In subsequent shells, run
 `source .venv/bin/activate` before using the `python` commands below.
 
+### F1 account sign-in
+
+Before downloading live timing data, sign in from an interactive terminal
+with the virtual environment active. Enter your email and password at the
+prompts. Keep credentials out of `config.json` and the repository.
+
+```bash
+python -m fastf1 auth f1tv --authenticate
+python -m fastf1 auth f1tv --status
+```
+
+FastF1 reuses the stored token for session downloads and the official timing
+archive used for mini-segment estimation. Check the token expiry and subscription
+status if a fresh download fails. Cached sessions may still work without sign-in.
+
 ## Tests and coverage
 
 Node.js must be available on PATH for the report HTML JavaScript tests.
@@ -232,7 +247,9 @@ All other charts, including weather,
 segment maps, and race tyre history, are embedded as interactive Plotly figure
 data without generating PNGs. Images can be downloaded from the charts'
 camera button while viewing the report offline. Visualization calls outside a
-session report save their images to disk.
+session report save their images to disk. Weather charts omit rows
+without observation times and show gaps for missing values. If a metric has
+no usable measurements, the report skips its chart and logs a warning.
 
 When rebuilding a report from PNGs, the weekend tyre card uses the event
 directory's `tyres.png` (one level above the session). Sprint and Race use the
@@ -355,8 +372,9 @@ session status is `Finished`, its normalized event/results/laps/weather/status/
 track-status/car/position inputs match the successful manifest, and every
 recorded output still exists. Reuse also requires matching analysis source,
 Python and installed dependency versions, and the year/round/session/entrypoint
-identity. Practice and Qualifying also compare effective configuration. Race
-and Sprint include race-control messages in the input comparison. Git commit
+identity. Practice and Qualifying also compare effective configuration. All
+sessions include race-control messages in the input comparison because
+FastF1 uses them to identify deleted laps. Git commit
 and dirty state are diagnostic information only.
 
 On every run, including batch jobs, the analyzer checks the weekend tyre input

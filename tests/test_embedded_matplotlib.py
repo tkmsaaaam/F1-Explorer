@@ -10,7 +10,9 @@ import matplotlib.dates as dates
 import matplotlib.pyplot as plt
 import pandas as pd
 from fastf1.core import Laps
+from fastf1.exceptions import DataNotLoadedError
 
+from f1_explorer.visualizations import weather
 from f1_explorer.visualizations.embedded_matplotlib import embed_matplotlib
 from f1_explorer.visualizations.output import save_matplotlib
 from f1_explorer.visualizations.report import SessionReport
@@ -18,6 +20,47 @@ from f1_explorer.visualizations.race import tyres
 
 
 class EmbeddedMatplotlibTest(unittest.TestCase):
+    def test_missing_weather_does_not_abort_report(self):
+        class MissingWeather:
+            @property
+            def weather_data(self):
+                raise DataNotLoadedError()
+
+        for session in (
+            MissingWeather(),
+            SimpleNamespace(weather_data=pd.DataFrame()),
+            SimpleNamespace(weather_data=pd.DataFrame({"AirTemp": [25]})),
+            SimpleNamespace(weather_data=pd.DataFrame({"Time": [pd.NaT], "AirTemp": [25]})),
+        ):
+            log = Mock()
+            with patch.object(weather, "plot_weather") as plot:
+                weather.execute(session, log, ".")
+            plot.assert_not_called()
+            log.warning.assert_called_once()
+
+    def test_partial_weather_keeps_available_charts(self):
+        session = SimpleNamespace(date=pd.Timestamp("2026-01-01"), weather_data=pd.DataFrame({
+            "Time": pd.to_timedelta([0, 1], unit="s"), "Rainfall": [False, False], "AirTemp": [None, None],
+        }))
+        with patch.object(weather, "save_matplotlib") as save:
+            weather.execute(session, Mock(), ".")
+        save.assert_called_once()
+        self.assertEqual("./rainfall.png", save.call_args.args[1])
+
+    def test_weather_omits_untimed_rows_and_preserves_gaps(self):
+        session = SimpleNamespace(date=pd.Timestamp("2026-01-01"), weather_data=pd.DataFrame({
+            "Time": pd.to_timedelta([2, None, 1, 0], unit="s"),
+            "Rainfall": pd.Series([True, False, pd.NA, False], dtype="boolean"),
+            "AirTemp": [None, 25, None, None],
+        }))
+        with patch.object(weather, "save_matplotlib") as save:
+            weather.execute(session, Mock(), ".")
+        save.assert_called_once()
+        trace, = embed_matplotlib(save.call_args.args[0]).data
+        dry, missing, wet = trace.y
+        self.assertEqual((dry, wet), (0, 1))
+        self.assertTrue(pd.isna(missing))
+
     def test_dates_lines_missing_samples_and_axis_direction(self):
         fig, ax = plt.subplots()
         try:

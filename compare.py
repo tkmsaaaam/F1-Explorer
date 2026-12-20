@@ -229,7 +229,7 @@ def __main():
     except Exception as exception:
         log.warning('setup is failed', args=exception.args)
         return
-    current.load(messages=False)
+    current.load()
     try:
         current_summary = new(current)
     except Exception as exception:
@@ -241,7 +241,7 @@ def __main():
     except Exception as exception:
         log.warning('setup is failed', args=exception.args)
         return
-    previous.load(messages=False)
+    previous.load()
     try:
         previous_summary = new(previous)
     except Exception as exception:

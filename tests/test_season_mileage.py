@@ -99,12 +99,13 @@ class SeasonMileageTests(unittest.TestCase):
         with (patch.object(analyze_season.config_module, "load_config") as config,
               patch.object(analyze_season.config_module, "fast_f1"),
               patch.object(analyze_season.fastf1, "get_event_schedule", return_value=schedule),
-              patch.object(analyze_season.fastf1, "get_session", return_value=session),
+              patch.object(analyze_season.fastf1, "get_session", return_value=session) as get_session,
               patch.object(analyze_season, "__season_driver_order", return_value=["number:1"]),
               patch.object(analyze_season.go.Figure, "to_image", return_value=b"png"),
               patch.object(analyze_season, "__save_season_report") as save):
             config.return_value.get_year.return_value = 2025
             getattr(analyze_season, "__main")()
+        get_session.assert_called_once_with(2025, 1, session_name)
         charts, points, _, html = save.call_args.args[-4:]
         standings = dict(charts)["Championship standings"].data[0]
         self.assertEqual(("AAA", [score]), (standings.name, list(standings.y)))

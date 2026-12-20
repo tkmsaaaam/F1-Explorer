@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 import pandas as pd
@@ -476,6 +476,13 @@ def test_static_archive_resolves_indexes_and_caches(reverse, event, available, e
     calls.clear()
     assert client.timing_data(session) == [["00:00:01:000", {}]]
     assert calls == []
+
+
+def test_static_archive_uses_fastf1_authenticated_transport() -> None:
+    url = "https://livetiming.formula1.com/static/2026/Index.json"
+    with patch("fastf1.Cache.requests_get", return_value=SimpleNamespace(status_code=200, content=b"{}")) as get:
+        assert StaticArchiveClient()._get_bytes(url) == b"{}"
+    get.assert_called_once_with(url, timeout=15)
 
 
 @pytest.mark.parametrize("failure", ["offline", "http"])

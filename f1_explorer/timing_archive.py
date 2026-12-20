@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 from typing import Any, Callable, Iterable, Mapping
 
+import fastf1
 import pandas as pd
 
 from f1_explorer.live_timing import SeparatorEstimationError, first_field, parse_json_stream, session_year
@@ -245,11 +246,8 @@ class StaticArchiveClient:
         return self.cache_dir / f"{digest}.bin"
 
     def _request(self, url: str) -> Any:
-        getter = self.http_get
-        if getter is None:
-            import requests
-
-            getter = requests.get
+        # FastF1 authenticates requests to the official timing host only.
+        getter = self.http_get or fastf1.Cache.requests_get
         try:
             response = getter(url, timeout=self.timeout)
         except Exception as error:

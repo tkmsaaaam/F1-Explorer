@@ -46,6 +46,7 @@ class _FakeWeekendSession:
 
     def load(self, **kwargs):
         self.load_count += 1
+        self.loaded_messages = kwargs.get("messages", True)
 
     def get_driver(self, abbreviation):
         return SimpleNamespace(Abbreviation=abbreviation)
@@ -111,6 +112,7 @@ def test_tyre_snapshot_reuses_current_session_skips_future_and_loads_started_sib
     assert current.load_count == 0
     assert future.load_count == 0
     assert qualifying.load_count == 1
+    assert qualifying.loaded_messages
     assert race.load_count == 1
     assert "BBB" in snapshot.aggregate["drivers"]
 

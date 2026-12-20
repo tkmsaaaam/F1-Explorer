@@ -146,8 +146,8 @@ def test_lap_selections_and_measurements_are_selectable(name, prefix, status_loa
 
 def test_valid_filter_handles_nullable_object_flags_without_future_warning():
     laps = pd.DataFrame({
-        "IsAccurate": pd.Series([True, None], dtype=object),
-        "Deleted": pd.Series([False, None], dtype=object),
+        "IsAccurate": pd.Series([True, None, True], dtype=object),
+        "Deleted": pd.Series([False, None, True], dtype=object),
     })
     with warnings.catch_warnings():
         warnings.simplefilter("error", FutureWarning)
