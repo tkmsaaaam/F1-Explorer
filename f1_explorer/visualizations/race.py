@@ -14,7 +14,7 @@ import plotly.graph_objects as go
 from fastf1.core import Session, Laps
 from opentelemetry import trace
 
-from f1_explorer.scalars import as_float
+from f1_explorer.scalars import as_float, positive_integer
 from f1_explorer import constants
 from f1_explorer import util
 from f1_explorer.visualizations.domain.driver import Driver
@@ -81,13 +81,13 @@ def make_driver_laps_set(laps: Laps) -> list[DriverLaps]:
         driver = Driver(int(first_lap.DriverNumber), first_lap.Driver, first_lap.Team)
         lap_map: dict[int, Lap] = {}
         for _, lap_row in cast(Laps, stint_laps).iterlaps():
-            lap_number = _positive_integer(lap_row.LapNumber)
+            lap_number = positive_integer(lap_row.LapNumber)
             if lap_number is None:
                 continue
             lap = Lap(
                 None if pandas.isna(lap_row.LapTime) else float(lap_row.LapTime.total_seconds()),
                 None if pandas.isna(lap_row.Time) else lap_row.Time,
-                _positive_integer(lap_row.Position),
+                positive_integer(lap_row.Position),
                 not pandas.isna(lap_row.PitOutTime),
                 Tyre(lap_row.Compound, lap_row.FreshTyre),
             )
@@ -95,17 +95,6 @@ def make_driver_laps_set(laps: Laps) -> list[DriverLaps]:
         if lap_map:
             result.append(DriverLaps(driver, lap_map))
     return sorted(result, key=lambda item: item.driver.number)
-
-
-def _positive_integer(value: object) -> int | None:
-    """Accept integral lap numbers and ranks without truncating fractional values."""
-    if isinstance(value, bool):
-        return None
-    try:
-        number = as_float(value)
-    except (TypeError, ValueError, OverflowError):
-        return None
-    return int(number) if number > 0 and number.is_integer() else None
 
 
 @tracer.start_as_current_span("laptime")
@@ -518,12 +507,12 @@ def tyres(log: WarningLoggerLike, filepath: str, laps: Laps):
     fig, ax = plt.subplots(figsize=(12.8, 7.2), dpi=150, layout='tight')
     driver_laps = []
     for driver_number, grouped_laps in laps.groupby('DriverNumber'):
-        grouped_laps = grouped_laps.assign(LapNumber=grouped_laps.LapNumber.map(_positive_integer))
+        grouped_laps = grouped_laps.assign(LapNumber=grouped_laps.LapNumber.map(positive_integer))
         grouped_laps = grouped_laps.dropna(subset=['LapNumber']).sort_values('LapNumber')
         grouped_laps = grouped_laps.drop_duplicates(subset=['LapNumber'], keep='last')
         if grouped_laps.empty:
             continue
-        positions = grouped_laps.Position.map(_positive_integer).dropna()
+        positions = grouped_laps.Position.map(positive_integer).dropna()
         final_position = float(positions.iloc[-1]) if not positions.empty else float('inf')
         driver_laps.append((str(driver_number), grouped_laps, final_position))
     driver_laps.sort(key=lambda item: (-int(item[1].LapNumber.max()), item[2], item[0]))

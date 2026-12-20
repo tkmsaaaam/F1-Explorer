@@ -12,6 +12,17 @@ def as_float(value: object) -> float:
     raise TypeError("Value does not support float conversion")
 
 
+def positive_integer(value: object) -> int | None:
+    """Accept integral lap numbers and ranks without truncating fractional values."""
+    if isinstance(value, bool):
+        return None
+    try:
+        number = as_float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return int(number) if number > 0 and number.is_integer() else None
+
+
 def as_int(value: object) -> int:
     if isinstance(value, (int, float, str, bytes, bytearray)):
         return int(value)

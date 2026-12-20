@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from html import escape, unescape
 from pathlib import Path
@@ -244,6 +244,20 @@ def _resolve_item_key(key: str, sections: tuple[LayoutSection, ...]) -> str:
     return key
 
 
+def numbered_sections(
+    prefix: str, sections: tuple[LayoutSection, ...],
+) -> Iterator[tuple[LayoutSection, list[tuple[int, LayoutItem]]]]:
+    """Keep reserved slots in the numbering even when their figures are hidden."""
+    number = 0
+    for section in sections:
+        visible = []
+        for item in section.items:
+            number += 1
+            if prefix != "P" or item.key not in _RESERVED_PRACTICE_KEYS:
+                visible.append((number, item))
+        yield section, visible
+
+
 def render_spec_sections(
     prefix: str,
     sections: tuple[LayoutSection, ...],
@@ -253,16 +267,12 @@ def render_spec_sections(
     """Render navigation and cards in specification order, including fixed gaps."""
     nav = ['<a href="#summary">概要</a>']
     rendered_sections: list[str] = []
-    item_number = 0
-    for section in sections:
+    for section, numbered_items in numbered_sections(prefix, sections):
         section_content: list[str] = []
         links: list[str] = []
-        for item in section.items:
-            item_number += 1
+        for item_number, item in numbered_items:
             # Consume the slot so a key declared twice cannot render a card twice.
             entries = groups.pop(item.key, [])
-            if prefix == "P" and item.key in _RESERVED_PRACTICE_KEYS:
-                continue
             if item.key == LONG_RUN_KEY:
                 entries = sorted(entries, key=lambda entry: _COMPOUND_BRANCHES.get(entry[1].lower(), 99))
             for branch_index, (card, raw_title) in enumerate(entries):

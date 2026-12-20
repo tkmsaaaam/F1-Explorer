@@ -202,15 +202,19 @@ def session_input_fingerprint(session: object, *, include_messages: bool) -> dic
             "fastf1_version": getattr(fastf1, "__version__", MISSING_VERSION)}
 
 
-def session_is_finished(session: object) -> bool:
+def session_final_status(session: object) -> str | None:
     try:
         status = getattr(session, "session_status", None)
     except Exception:
-        return False
+        return None
     if not isinstance(status, pd.DataFrame) or status.empty or "Status" not in status:
-        return False
+        return None
     final_status = status["Status"].iloc[-1]
-    return isinstance(final_status, str) and final_status.casefold() == "finished"
+    return final_status if isinstance(final_status, str) else None
+
+
+def session_is_finished(session: object) -> bool:
+    return (session_final_status(session) or "").casefold() == "finished"
 
 
 def _source_paths(entrypoint: Path, repo_root: Path) -> list[Path]:

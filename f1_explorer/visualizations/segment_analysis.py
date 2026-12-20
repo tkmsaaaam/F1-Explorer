@@ -17,6 +17,7 @@ from f1_explorer.config import Config
 from f1_explorer.driver_numbers import driver_number_key
 from f1_explorer.scalars import as_float, as_seconds
 from f1_explorer.visualizations.output import resolve_output_dir, save_matplotlib, save_plotly_batch
+from f1_explorer.visualizations.report import current_report
 from f1_explorer.visualizations.segment_metrics import (
     deltas_to_reference,
     interpolate_boundary_times,
@@ -36,6 +37,7 @@ class MiniSegmentLayout:
 
     distances: list[float]
     separator_boundaries: list[SeparatorBoundary]
+    fallback_source: str | None = None
 
 
 def plot_segment_figures(
@@ -47,17 +49,24 @@ def plot_segment_figures(
         color_by_corner_speed: bool = False,
 ) -> dict[str, Telemetry] | None:
     """Draw both maps and table sets, returning car samples for the telemetry comparison."""
+    report = current_report()
     circuit = circuit_info_or_none(session, log)
     if circuit is None:
+        if report is not None:
+            report.segment_reason = "サーキット情報を取得できなかった"
         return None
     fastest = session.laps.pick_fastest()
     if fastest is None:
+        if report is not None:
+            report.segment_reason = "セッション最速周がない"
         log.info("fastest info is None; skipping circuit-dependent analysis")
         return None
 
     telemetry = lap_telemetry_without_driver_ahead(fastest, add_distance=True)
     end_distance_m = last_valid_distance(telemetry)
     if end_distance_m is None:
+        if report is not None:
+            report.segment_reason = "最速周の有効な終端距離がない"
         log.warning("Skipping circuit-dependent analysis without valid fastest-lap distances")
         return None
 
@@ -77,6 +86,8 @@ def plot_segment_figures(
         circuit, log, config.get_corners(),
         config.get_separator_boundaries() or config.get_separator(), end_distance_m,
     )
+    if report is not None and layout.fallback_source:
+        report.separator_source = layout.fallback_source
     plot_mini_segment_on_circuit(
         session, log, layout, "mini_segments", show_sector_boundaries=True,
         fastest_lap=fastest, telemetry=telemetry, output_dir=output_dir,
@@ -397,6 +408,7 @@ def make_mini_segment_layout(
             separator_boundaries.append(boundary)
             separator_distances.append(float(boundary.distance))
 
+    using_separators = bool(separator_distances)
     if not separator_distances and corner_map:
         for corner in circuit.corners.itertuples(index=False):
             for offset in corner_map.get(str(corner.Number), []):
@@ -409,8 +421,13 @@ def make_mini_segment_layout(
 
     interior = {round(distance, 6) for distance in separator_distances}
     distances = [0.0, *sorted(d for d in interior if 0 < d < end_distance_m), end_distance_m]
+    fallback_source = None
+    if len(distances) == 2:
+        fallback_source = "endpoints"
+    elif not using_separators:
+        fallback_source = "fallback_corners"
     log.info("mini segment layout", distances=distances)
-    return MiniSegmentLayout(distances, separator_boundaries)
+    return MiniSegmentLayout(distances, separator_boundaries, fallback_source)
 
 
 @tracer.start_as_current_span("plot_mini_segment_on_circuit")

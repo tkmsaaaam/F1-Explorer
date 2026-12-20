@@ -18,6 +18,7 @@ from f1_explorer.sessions import SESSION_TABLE, fastf1_identifier
 from f1_explorer.separator_estimator import persist_resolution, resolve_separators
 from f1_explorer.visualizations import weekend
 from f1_explorer.visualizations.output import session_output_dir, session_report_dir
+from f1_explorer.visualizations.quality import tyre_corrections
 from f1_explorer.visualizations.report import SessionReport
 
 tracer = trace.get_tracer(__name__)
@@ -89,7 +90,9 @@ def run_session(
     with tracer.start_as_current_span("session.load"):
         try:
             # FastF1 derives deleted laps from race control messages.
-            session.load()
+            with tyre_corrections() as corrections:
+                session.load()
+            loaded_at = datetime.datetime.now(datetime.UTC)
         except Exception:
             invalidate_success_manifest(report_dir)
             raise
@@ -126,7 +129,8 @@ def run_session(
     if tyre_snapshot.fingerprint is None:
         session_input = None
     elif session_input is not None:
-        session_input = {**session_input, "weekend_tyres": tyre_snapshot.fingerprint}
+        session_input = {**session_input, "weekend_tyres": tyre_snapshot.fingerprint,
+                         "tyre_corrections": corrections}
     if (separator_resolution is None or not separator_resolution.pending_save) and should_skip(
         manifest_path(report_dir), fingerprint, identity, force=force or refresh_separators,
         session_input=session_input, complete=complete,
@@ -135,13 +139,16 @@ def run_session(
         return 0
     invalidate_success_manifest(report_dir)
     report = SessionReport(session, output_dir, report_dir=report_dir)
+    report.loaded_at = loaded_at
+    report.corrections = corrections
     if separator_resolution is not None:
+        report.separator_source = separator_resolution.source
         if separator_resolution.source == "configured_fallback":
-            report.separator_note = "ミニセグメント境界を推定できなかったため、旧形式の距離配列を使用しました。"
+            report.separator_note = "ミニセグメント境界を推定できなかったため、旧形式の距離配列を境界候補に選びました。"
         elif separator_resolution.source == "fallback_corners":
-            report.separator_note = "ミニセグメント境界を推定できなかったため、利用可能なコーナー設定を使用します。"
+            report.separator_note = "ミニセグメント境界を推定できなかったため、コーナー設定を境界候補に選びました。"
         elif refresh_separators and separator_resolution.source == "saved_auto":
-            report.separator_note = "ミニセグメント境界を再推定できなかったため、この開催の保存値を使用しました。"
+            report.separator_note = "ミニセグメント境界を再推定できなかったため、この開催の保存値を境界候補に選びました。"
     with report:
         config.set_attribute_to_span()
         extra_outputs = figures(session, config, log, output_dir)

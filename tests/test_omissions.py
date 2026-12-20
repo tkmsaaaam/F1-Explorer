@@ -1,0 +1,46 @@
+from types import SimpleNamespace
+
+import pandas as pd
+
+from f1_explorer.visualizations.omissions import figure_omissions
+
+
+def test_weather_omissions_explain_missing_weather():
+    session = SimpleNamespace(name="Race", weather_data=None)
+    omissions = figure_omissions(session, [])
+    assert any("天候データがない" in omission for omission in omissions)
+    assert omissions[0].startswith("R-01")
+
+
+def test_present_items_are_not_reported():
+    session = SimpleNamespace(name="Race", weather_data=[])
+    omissions = figure_omissions(session, [SimpleNamespace(spec_key="position")])
+    assert not any("順位推移" in omission for omission in omissions)
+
+
+def test_unknown_session_has_no_omissions():
+    assert figure_omissions(SimpleNamespace(name="Unknown"), []) == []
+
+
+def test_weather_reasons_use_only_timed_rows_and_preserve_reserved_slots():
+    weather = pd.DataFrame({"Time": [None, 1], "AirTemp": [20, None], "Rainfall": [False, True]})
+    for session, code in [("Practice 2", "P-28"), ("Sprint Qualifying", "Q-23")]:
+        missing = figure_omissions(SimpleNamespace(name=session, weather_data=weather), [], "距離なし")
+        assert any(line.startswith(code) and "AirTemp がすべて欠測" in line for line in missing)
+        assert not any("Rainfall がすべて欠測" in line for line in missing)
+        assert any("WindSpeed 列がない" in line for line in missing)
+        assert sum("距離なし" in line for line in missing) == 8
+        assert not any(line.startswith(("P-14", "P-15", "P-16", "P-18")) for line in missing)
+
+
+def test_race_missing_times_only_explain_the_two_time_charts():
+    session = SimpleNamespace(name="Sprint", laps=pd.DataFrame({"LapTime": [None]}))
+    reasons = figure_omissions(session, [])
+    assert [line[:4] for line in reasons if "有効なラップタイムがない" in line] == ["R-02", "R-07"]
+
+
+def test_untimed_laps_explain_both_run_history_omissions():
+    for name in ("Practice 1", "Qualifying"):
+        session = SimpleNamespace(name=name, laps=pd.DataFrame({"LapTime": [pd.NaT]}))
+        missing = figure_omissions(session, [])
+        assert [line[2:4] for line in missing if "有効なラップタイムがない" in line] == ["05", "06"]

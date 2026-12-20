@@ -115,6 +115,7 @@ def test_mini_segment_layout_uses_corner_offsets_only_as_fallback(separators, ex
     circuit = SimpleNamespace(corners=pd.DataFrame({"Number": [1], "Distance": [100]}))
     layout = make_mini_segment_layout(circuit, MagicMock(), {"1": [-120, 5, 150]}, separators, end_distance_m=200)
     assert layout.distances == expected
+    assert layout.fallback_source == ("fallback_corners" if 105 in expected else None)
     assert all(0 < boundary.distance < 200 for boundary in layout.separator_boundaries)
 
 

@@ -197,6 +197,29 @@ Session analyses write independent offline reports to
 updated when a session report is written. To rebuild it from existing reports,
 run `python -m f1_explorer.visualizations.report_index` from the repository root.
 
+#### Session data quality
+
+The **データ品質** panel above the navigation shows the last session status,
+deleted laps, cars with nonempty telemetry and position data, timed weather
+observations, and the source of mini-segment boundaries. Only a final
+`Finished` status is marked 確定. This describes session timing, not the
+outcome of subsequent steward decisions. Race and Sprint do not use boundaries.
+
+The header gives the HTML generation time. The panel shows when FastF1
+finished loading the session (including cache reads) in UTC, plus Python,
+FastF1 and pandas versions. Reusing an existing report retains both timestamps.
+Rebuilding from PNGs alone does not reconstruct session diagnostics.
+
+Expand the lists for missing data, deleted laps, FastF1-generated laps and
+tyre stint repairs, accuracy flags, or omitted figures. Entries identify the
+car and lap when available. FastF1 3.10 reports stint repairs by car only.
+If FastF1 warnings are disabled, the panel marks the repair log as unavailable.
+Missing or blank race control messages or entirely unknown deletion flags display
+判定不可. Partial deletion counts show the number of undecided laps.
+Lap numbers come from FastF1's `LapNumber`. The original `DeletedReason`
+text can refer to a different lap.
+A missing figure with no recorded explanation is marked 原因未記録.
+
 To preview a selection of session reports under the GitHub Pages project path,
 start with an empty directory and rebuild the index there. Replace the example
 path with a report you have generated. Run these commands from the repository
@@ -374,7 +397,8 @@ recorded output still exists. Reuse also requires matching analysis source,
 Python and installed dependency versions, and the year/round/session/entrypoint
 identity. Practice and Qualifying also compare effective configuration. All
 sessions include race-control messages in the input comparison because
-FastF1 uses them to identify deleted laps. Git commit
+FastF1 uses them to identify deleted laps. Reuse also requires matching tyre
+stint repair warnings and whether those warnings were available. Git commit
 and dirty state are diagnostic information only.
 
 On every run, including batch jobs, the analyzer checks the weekend tyre input

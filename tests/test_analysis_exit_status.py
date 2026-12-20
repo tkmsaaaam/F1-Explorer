@@ -269,6 +269,7 @@ def test_missing_fastest_distance_skips_circuit_charts_and_writes_report(analysi
     comparison.assert_called_once_with(analysis.session, car_data_by_driver=None)
     module.weather.execute.assert_called_once()
     analysis.report.write.assert_called_once()
+    assert analysis.report.segment_reason == "最速周の有効な終端距離がない"
     analysis.log.warning.assert_any_call("Skipping circuit-dependent analysis without valid fastest-lap distances")
 
 
@@ -435,7 +436,7 @@ def test_load_options_and_manifest_outputs_keep_session_contract(analysis):
     assert kwargs["extra_output_paths"] == (png, *logs)
     assert kwargs["required_output_paths"] == (analysis.report.report_dir / "report.html", png, *logs)
     assert kwargs["session_input"] == {
-        "algorithm": "test", "hash": "x", "weekend_tyres": "stable-weekend-snapshot"}
+        "algorithm": "test", "hash": "x", "weekend_tyres": "stable-weekend-snapshot", "tyre_corrections": []}
 
 
 @pytest.mark.parametrize("force", [False, True])
@@ -445,7 +446,7 @@ def test_reuse_is_checked_after_loading_and_force_is_forwarded(analysis, force):
         assert kwargs["force"] is force
         assert kwargs["complete"] is True
         assert kwargs["session_input"] == {
-            "algorithm": "test", "hash": "x", "weekend_tyres": "stable-weekend-snapshot"}
+            "algorithm": "test", "hash": "x", "weekend_tyres": "stable-weekend-snapshot", "tyre_corrections": []}
         return not force
 
     session_pipeline.should_skip.side_effect = check
@@ -604,3 +605,39 @@ def test_report_explains_separator_fallback(analysis, source, refresh, expected)
         assert "推定できなかったため" not in html
     else:
         assert expected in html.split("</header>")[0]
+
+
+def test_session_report_quality_uses_loaded_session_and_escapes_details(analysis, monkeypatch):
+    import logging
+
+    logger = logging.getLogger("fastf1.fastf1.core")
+    analysis.session.load.side_effect = lambda: logger.warning("Fixed incorrect tyre stint information for driver '81'")
+    analysis.session.session_status = pd.DataFrame({"Status": ["Started", "Finished"]})
+    analysis.session.laps = pd.DataFrame({"Driver": ["<PIA>"], "LapNumber": [8], "Deleted": [True]})
+    analysis.session.race_control_messages = pd.DataFrame({"Message": ["DELETED"]})
+    analysis.report.write = report_module.SessionReport.write.__get__(analysis.report)
+    if analysis.category != "race":
+        session_pipeline.resolve_separators.return_value.source = "estimated"
+    monkeypatch.setattr(analysis.module, "_figures", MagicMock(return_value=()))
+    assert analysis.module.main() == 0
+    html = (analysis.report_dir / "report.html").read_text()
+    panel = html.split("<nav>")[0]
+    assert "データ品質" in panel and "確定（Finished）" in panel
+    assert "読込完了" in panel and "Generated:" in panel
+    assert all(name in panel for name in ("Python ", "FastF1 ", "pandas "))
+    assert "FastF1 の LapNumber" in panel
+    assert "車番 81" in panel and "&lt;PIA&gt; 8周目" in panel
+    assert "<PIA>" not in panel
+    assert ("対象外" if analysis.category == "race" else "今回の自動推定") in panel
+    assert session_pipeline.should_skip.call_args.kwargs["session_input"]["tyre_corrections"] == analysis.report.corrections
+
+
+@pytest.mark.parametrize("analysis", [SESSIONS[-1]], indirect=True)
+def test_unavailable_tyre_warnings_are_recorded_in_report_and_reuse_inputs(analysis, caplog):
+    import logging
+
+    analysis.report.write = report_module.SessionReport.write.__get__(analysis.report)
+    with caplog.at_level(logging.ERROR, logger="fastf1.fastf1.core"):
+        assert analysis.module.main() == 0
+    assert "警告ログが無効" in (analysis.report_dir / "report.html").read_text()
+    assert session_pipeline.should_skip.call_args.kwargs["session_input"]["tyre_corrections"] is None

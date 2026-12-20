@@ -20,6 +20,7 @@ import re
 from typing import Any, Iterable
 
 from f1_explorer.visualizations.long_run_report import selection_details
+from f1_explorer.visualizations.quality import render_quality
 from f1_explorer.visualizations.report_layout import (
     LONG_RUN_KEY,
     card_heading_html,
@@ -208,6 +209,10 @@ class SessionReport:
     ):
         self.session = session
         self.separator_note = ""
+        self.loaded_at: datetime | None = None
+        self.separator_source: str | None = None
+        self.corrections: list[str] | None = []
+        self.segment_reason = ""
         self.output_dir = Path(output_dir)
         self.report_dir = Path(report_dir) if report_dir is not None else self.output_dir
         self._items: dict[str, ReportItem] = {}
@@ -415,6 +420,8 @@ class SessionReport:
             event_name=event_name,
             session_name=session_name,
             generated=generated,
+            quality=render_quality(self.session, items, self.loaded_at, self.separator_source,
+                                   self.corrections, self.segment_reason) if self.loaded_at is not None else "",
             separator_note=f"<p>{escape(self.separator_note)}</p>" if self.separator_note else "",
             nav=navigation,
             body=content,
