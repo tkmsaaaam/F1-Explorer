@@ -1,0 +1,640 @@
+{
+  "FP1": {
+    "path": "2026-12-06_Abu_Dhabi_Grand_Prix/2026-12-04_Practice_1",
+    "input": {
+      "fastf1": "3.10.0",
+      "pandas": "3.1.2",
+      "sha256": "84060979bcd325bef650864514db535ab5b42c90049683e9e5d390c78f368504"
+    },
+    "expected": {
+      "deletion_summary": "37 周",
+      "deleted_laps": 37,
+      "best_lap_ms": {
+        "VER": 86381,
+        "LEC": 86635,
+        "HAM": 86673,
+        "PIA": 86707,
+        "IWA": 86723,
+        "ANT": 86727,
+        "VES": 87023,
+        "NOR": 87057,
+        "BEA": 87240,
+        "GAS": 87283,
+        "SAI": 87356,
+        "LIN": 87380,
+        "BOR": 87499,
+        "HUL": 87536,
+        "COL": 87583,
+        "LAW": 87751,
+        "ALB": 88092,
+        "CAM": 88109,
+        "PER": 88741,
+        "VAN": 88764,
+        "CRA": 89242,
+        "BOT": 91402
+      },
+      "weather_charts": {
+        "air_temp": {
+          "label": "Air Temperature [°C]",
+          "samples": 79,
+          "sha256": "49b5e87210a14a5012857e447902be31881152a609a98dc753adb7ac059bfe89"
+        },
+        "track_temp": {
+          "label": "Track Temperature [°C]",
+          "samples": 79,
+          "sha256": "153f6fb20df250900dd34f791e79b51b0946f04adb01d04c78b07f9185909ee1"
+        },
+        "wind_speed": {
+          "label": "Wind Speed [m/s]",
+          "samples": 79,
+          "sha256": "323012ae82edc62d657d2c6dfb8da55f2315f08ff3f4ca4cacdca122058db496"
+        },
+        "rainfall": {
+          "label": "Rainfall [0 = dry, 1 = raining]",
+          "samples": 79,
+          "sha256": "39d15cb07afd1a7506cb1bef2c4850d464fb922c64ec304410702ce1e333b4c4",
+          "wet_samples": 0
+        }
+      },
+      "boundaries_m": [0, 1000, 2000, 3000, 4000],
+      "segments_ms": {
+        "VER": [null, 15642, 17153, 14431],
+        "LEC": [null, 15683, 17189, 14467],
+        "HAM": [null, 15696, 17107, 14647],
+        "PIA": [null, 15870, 17214, 14297],
+        "IWA": [null, 15897, 17342, 14490],
+        "ANT": [null, 15819, 17101, 14158],
+        "VES": [null, 15838, 17053, 14345],
+        "NOR": [null, 15948, 17201, 14349],
+        "BEA": [null, 15898, 17224, 14643],
+        "GAS": [null, 15841, 17098, 14368],
+        "SAI": [null, 15945, 17169, 14528],
+        "LIN": [null, 15929, 17192, 14650],
+        "BOR": [null, 15887, 17214, 14489],
+        "HUL": [null, 15917, 17308, 14603],
+        "COL": [null, 15878, 17123, 14424],
+        "LAW": [null, 16001, 17361, 14552],
+        "ALB": [null, 16051, 17336, 14637],
+        "CAM": [null, 16022, 17268, 14914],
+        "PER": [null, 16012, 17613, 14914],
+        "VAN": [null, 15971, 17369, 14796],
+        "CRA": [null, 16098, 17349, 14837],
+        "BOT": [null, 16402, 17786, 15168]
+      }
+    }
+  },
+  "FP2": {
+    "path": "2026-12-06_Abu_Dhabi_Grand_Prix/2026-12-04_Practice_2",
+    "input": {
+      "fastf1": "3.10.0",
+      "pandas": "3.1.2",
+      "sha256": "88b1c0b13f562ea53ad768c6c5121ff674bdc01ce7c45d4834e74f87ad0d448c"
+    },
+    "expected": {
+      "deletion_summary": "80 周",
+      "deleted_laps": 80,
+      "best_lap_ms": {
+        "NOR": 85178,
+        "VER": 85319,
+        "RUS": 85770,
+        "LEC": 85854,
+        "ANT": 85990,
+        "HAD": 86014,
+        "PIA": 86055,
+        "HAM": 86129,
+        "GAS": 86254,
+        "HUL": 86384,
+        "COL": 86480,
+        "BOR": 86480,
+        "BEA": 86781,
+        "LAW": 86802,
+        "LIN": 87088,
+        "CAM": 87199,
+        "SAI": 87202,
+        "ALO": 87310,
+        "ALB": 87421,
+        "BOT": 87730,
+        "PER": 87830,
+        "STR": 87983
+      },
+      "weather_charts": {
+        "air_temp": {
+          "label": "Air Temperature [°C]",
+          "samples": 84,
+          "sha256": "1c13f39369e01a353fd20e58bc4cb3fc3df1226d7aaea324d506b35bdcb2f3ce"
+        },
+        "track_temp": {
+          "label": "Track Temperature [°C]",
+          "samples": 84,
+          "sha256": "0a7ba89c4ca88cedc53a4f2592974ef2e6b89fa2a944d93383249ca23336f21b"
+        },
+        "wind_speed": {
+          "label": "Wind Speed [m/s]",
+          "samples": 84,
+          "sha256": "890cd28c5422c78e56bad38c8ecde851bff99dfe524c07c4f455de18425abfcc"
+        },
+        "rainfall": {
+          "label": "Rainfall [0 = dry, 1 = raining]",
+          "samples": 84,
+          "sha256": "5edc67f53fc0a6582d2f2b44f78bf7bc3bbb8f677a1262517a99d69071057480",
+          "wet_samples": 1
+        }
+      },
+      "boundaries_m": [0, 1000, 2000, 3000, 4000],
+      "segments_ms": {
+        "NOR": [null, 15462, 17005, 14234],
+        "VER": [null, 15570, 16944, 14183],
+        "RUS": [null, 15803, 17027, 14140],
+        "LEC": [null, 15690, 17166, 14438],
+        "ANT": [null, 15902, 17134, 14268],
+        "HAD": [null, 15532, 17071, 14142],
+        "PIA": [null, 15705, 17220, 14275],
+        "HAM": [null, 15698, 17116, 14392],
+        "GAS": [null, 15728, 16849, 14418],
+        "HUL": [null, 15854, 16994, 14372],
+        "COL": [null, 15743, 17039, 14247],
+        "BOR": [null, 15808, 17125, 14346],
+        "BEA": [null, 15872, 17168, 14447],
+        "LAW": [null, 15833, 17238, 14517],
+        "LIN": [null, 15914, 17310, 14576],
+        "CAM": [null, 15869, 17321, 14598],
+        "SAI": [null, 15914, 17086, 14457],
+        "ALO": [null, 15873, 17462, 14655],
+        "ALB": [null, 15894, 17379, 14526],
+        "BOT": [null, 15969, 17389, 14595],
+        "PER": [null, 15902, 17254, 14821],
+        "STR": [null, 16030, 17050, 14686]
+      }
+    }
+  },
+  "FP3": {
+    "path": "2026-12-06_Abu_Dhabi_Grand_Prix/2026-12-05_Practice_3",
+    "input": {
+      "fastf1": "3.10.0",
+      "pandas": "3.1.2",
+      "sha256": "26cc4f4748e3668916abefd71083a1a666397e64724c8c1226953eb1cc8eeca0"
+    },
+    "expected": {
+      "deletion_summary": "25 周",
+      "deleted_laps": 25,
+      "best_lap_ms": {
+        "NOR": 84902,
+        "RUS": 85062,
+        "PIA": 85104,
+        "VER": 85155,
+        "ANT": 85296,
+        "HAD": 85344,
+        "HAM": 85365,
+        "LEC": 85472,
+        "LIN": 85631,
+        "BOR": 85746,
+        "LAW": 85967,
+        "HUL": 85972,
+        "COL": 86394,
+        "BEA": 86462,
+        "ALB": 86719,
+        "SAI": 86861,
+        "CAM": 86907,
+        "GAS": 86910,
+        "ALO": 87084,
+        "STR": 87359,
+        "BOT": 87461,
+        "PER": 87524
+      },
+      "weather_charts": {
+        "air_temp": {
+          "label": "Air Temperature [°C]",
+          "samples": 82,
+          "sha256": "661b09c64c4cdea4e1a2ee17c386d68492d88f29a2a4d7300c7844f099497b88"
+        },
+        "track_temp": {
+          "label": "Track Temperature [°C]",
+          "samples": 82,
+          "sha256": "420303b56a3c88a21f4569349773b2c9745d7a80a94615ac5667b50d50ee5e00"
+        },
+        "wind_speed": {
+          "label": "Wind Speed [m/s]",
+          "samples": 82,
+          "sha256": "db91512606c922259df7829413a890f05d0693a985af48db929d732bdd01fab8"
+        },
+        "rainfall": {
+          "label": "Rainfall [0 = dry, 1 = raining]",
+          "samples": 82,
+          "sha256": "23d8999844e17c7a9f655a989ae1e1af4b0a3cb7f64082f86a9ad3ec96546213",
+          "wet_samples": 0
+        }
+      },
+      "boundaries_m": [0, 1000, 2000, 3000, 4000],
+      "segments_ms": {
+        "NOR": [null, 15647, 16903, 14055],
+        "RUS": [null, 15549, 16972, 14044],
+        "PIA": [null, 15668, 16911, 14044],
+        "VER": [null, 15576, 16976, 14121],
+        "ANT": [null, 15654, 16924, 14094],
+        "HAD": [null, 15634, 17021, 14174],
+        "HAM": [null, 15712, 17092, 14280],
+        "LEC": [null, 15730, 17200, 14233],
+        "LIN": [null, 15639, 16938, 14167],
+        "BOR": [null, 15742, 17055, 14238],
+        "LAW": [null, 15614, 17099, 14223],
+        "HUL": [null, 15759, 17088, 14256],
+        "COL": [null, 15636, 17211, 14169],
+        "BEA": [null, 15772, 17178, 14438],
+        "ALB": [null, 15784, 17123, 14460],
+        "SAI": [null, 15921, 17052, 14560],
+        "CAM": [null, 15962, 17249, 14513],
+        "GAS": [null, 15863, 17087, 14357],
+        "ALO": [null, 15891, 17371, 14546],
+        "STR": [null, 15888, 17360, 14592],
+        "BOT": [null, 15800, 17298, 14536],
+        "PER": [null, 16080, 17293, 14616]
+      }
+    }
+  },
+  "Q": {
+    "path": "2026-12-06_Abu_Dhabi_Grand_Prix/2026-12-05_Qualifying",
+    "input": {
+      "fastf1": "3.10.0",
+      "pandas": "3.1.2",
+      "sha256": "5bc442e2c286745c93befbf17a72918e111dd6211885e3c63e061bc7b659e6ab"
+    },
+    "expected": {
+      "deletion_summary": "5 周",
+      "deleted_laps": 5,
+      "best_lap_ms": {
+        "HAD": 83956,
+        "ANT": 84073,
+        "RUS": 84160,
+        "VER": 84164,
+        "PIA": 84222,
+        "HAM": 84225,
+        "NOR": 84309,
+        "LEC": 84390,
+        "LIN": 84713,
+        "LAW": 85053,
+        "GAS": 85169,
+        "HUL": 85210,
+        "COL": 85320,
+        "BOR": 85476,
+        "BEA": 85548,
+        "SAI": 85801,
+        "ALB": 86102,
+        "CAM": 86458,
+        "ALO": 86513,
+        "STR": 86810,
+        "BOT": 86851,
+        "PER": 86994
+      },
+      "weather_charts": {
+        "air_temp": {
+          "label": "Air Temperature [°C]",
+          "samples": 82,
+          "sha256": "8e2bf6341b09d2b5f575b91984ce4dd1d3726dd75fc9719be6a25bfd9b614d59"
+        },
+        "track_temp": {
+          "label": "Track Temperature [°C]",
+          "samples": 82,
+          "sha256": "c841c49a572ca9bce0bfa263757f0304e0ea619668b0a46b98dcfedcecaef507"
+        },
+        "wind_speed": {
+          "label": "Wind Speed [m/s]",
+          "samples": 82,
+          "sha256": "ee747e5332343772a3e7c0db5ca8f5cc9917ca60ad87f3d24b90410921aaf607"
+        },
+        "rainfall": {
+          "label": "Rainfall [0 = dry, 1 = raining]",
+          "samples": 82,
+          "sha256": "69ca225200563f5e896aea4eb65df837b3f6f0d93d5a04aca074e24f5db4fa2f",
+          "wet_samples": 0
+        }
+      },
+      "boundaries_m": [0, 1000, 2000, 3000, 4000],
+      "segments_ms": {
+        "HAD": [null, 15347, 16749, 13988],
+        "ANT": [null, 15481, 16772, 13867],
+        "RUS": [null, 15455, 16833, 13894],
+        "VER": [null, 15430, 16882, 13990],
+        "PIA": [null, 15386, 16870, 13918],
+        "HAM": [null, 15481, 16792, 14075],
+        "NOR": [null, 15480, 16833, 13994],
+        "LEC": [null, 15501, 16828, 14077],
+        "LIN": [null, 15497, 16860, 14077],
+        "LAW": [null, 15595, 17003, 14069],
+        "GAS": [null, 15524, 16852, 13945],
+        "HUL": [null, 15697, 16913, 14167],
+        "COL": [null, 15627, 16866, 14018],
+        "BOR": [null, 15680, 16992, 14163],
+        "BEA": [null, 15643, 16966, 14243],
+        "SAI": [null, 15711, 16951, 14338],
+        "ALB": [14932, 15688, 17054, 14145],
+        "CAM": [null, 15912, 17162, 14396],
+        "ALO": [null, 15804, 16973, 14360],
+        "STR": [null, 15970, 17090, 14360],
+        "BOT": [null, 15697, 17176, 14490],
+        "PER": [null, 15848, 17163, 14466]
+      }
+    }
+  },
+  "R": {
+    "path": "2026-12-06_Abu_Dhabi_Grand_Prix/2026-12-06_Race",
+    "input": {
+      "fastf1": "3.10.0",
+      "pandas": "3.1.2",
+      "sha256": "0922026eafa46457fbff1d585edc74503dd63ee26960fba7c4ca2d970384e3e9"
+    },
+    "expected": {
+      "deletion_summary": "41 周",
+      "deleted_laps": 41,
+      "best_lap_ms": {
+        "VER": 87335,
+        "HAM": 87508,
+        "RUS": 87850,
+        "NOR": 87949,
+        "LEC": 87970,
+        "PIA": 88070,
+        "HAD": 88109,
+        "ANT": 88226,
+        "ALB": 88532,
+        "COL": 88587,
+        "CAM": 88799,
+        "HUL": 88816,
+        "BEA": 88953,
+        "ALO": 89172,
+        "SAI": 89357,
+        "STR": 89479,
+        "LAW": 89659,
+        "BOR": 89754,
+        "GAS": 90027,
+        "PER": 90157,
+        "BOT": 91568
+      },
+      "weather_charts": {},
+      "track_status": ["1", "7", "6", "2", "1", "7", "6", "2", "1", "2", "1", "2", "1", "2"],
+      "final_crossings": {
+        "BOR": {
+          "status": "Retired",
+          "lap": 37,
+          "leader": null,
+          "gap_ms": null,
+          "reason": "missing_own_record"
+        },
+        "PER": {
+          "status": "Lapped",
+          "lap": 56,
+          "leader": 81,
+          "gap_ms": 189286,
+          "reason": null
+        },
+        "ALO": {
+          "status": "Lapped",
+          "lap": 57,
+          "leader": 3,
+          "gap_ms": 117131,
+          "reason": null
+        },
+        "STR": {
+          "status": "Lapped",
+          "lap": 57,
+          "leader": 3,
+          "gap_ms": 136083,
+          "reason": null
+        },
+        "ALB": {
+          "status": "Lapped",
+          "lap": 57,
+          "leader": 3,
+          "gap_ms": 117870,
+          "reason": null
+        },
+        "LIN": {
+          "status": "Retired",
+          "lap": 1,
+          "leader": null,
+          "gap_ms": null,
+          "reason": "missing_own_record"
+        },
+        "CAM": {
+          "status": "Lapped",
+          "lap": 57,
+          "leader": 3,
+          "gap_ms": 116148,
+          "reason": null
+        },
+        "SAI": {
+          "status": "Lapped",
+          "lap": 57,
+          "leader": 3,
+          "gap_ms": 114087,
+          "reason": null
+        },
+        "BOT": {
+          "status": "Retired",
+          "lap": 23,
+          "leader": 81,
+          "gap_ms": 87013,
+          "reason": null
+        }
+      }
+    }
+  },
+  "Dutch Sprint": {
+    "path": "2026-08-23_Dutch_Grand_Prix/2026-08-22_Sprint",
+    "input": {
+      "fastf1": "3.10.0",
+      "pandas": "3.1.2",
+      "sha256": "5110ff648f1f44b1b56b617aba94a4fa6b59937c4cb8504bd28d17336d8a5409"
+    },
+    "expected": {
+      "deletion_summary": "1 周",
+      "deleted_laps": 1,
+      "best_lap_ms": {
+        "NOR": 74881,
+        "RUS": 74936,
+        "ANT": 74990,
+        "LEC": 75049,
+        "PIA": 75324,
+        "VER": 75443,
+        "HAM": 75557,
+        "COL": 76718,
+        "LIN": 76886,
+        "GAS": 76895,
+        "LAW": 76909,
+        "BOR": 76922,
+        "TSU": 76925,
+        "BEA": 77137,
+        "OCO": 77138,
+        "SAI": 77431,
+        "ALO": 77449,
+        "PER": 77462,
+        "ALB": 77673,
+        "HUL": 77706,
+        "BOT": 77710,
+        "STR": 77713
+      },
+      "weather_charts": {
+        "air_temp": {
+          "label": "Air Temperature [°C]",
+          "samples": 80,
+          "sha256": "f8e29e54b1a01e80198afcfb387785ebf145a39c8fc70246d394943768a62be3"
+        },
+        "track_temp": {
+          "label": "Track Temperature [°C]",
+          "samples": 80,
+          "sha256": "6ae0f5fe0655599e5a4e1d854bb11c9565446d7537bf244e6062b7b0a58de51f"
+        },
+        "wind_speed": {
+          "label": "Wind Speed [m/s]",
+          "samples": 80,
+          "sha256": "27851ddb363dc90b71fdf15b6169f4231b6551a4ae918553b591414bdcec438a"
+        },
+        "rainfall": {
+          "label": "Rainfall [0 = dry, 1 = raining]",
+          "samples": 80,
+          "sha256": "8747c91bf3faab767b04d2986f2d3a287d717f76a6ad15d8b5615d2ca7d2f33f",
+          "wet_samples": 7
+        }
+      },
+      "track_status": ["2", "1", "2", "1", "2", "1", "2", "1", "2"],
+      "final_crossings": {
+        "PER": {
+          "status": "Lapped",
+          "lap": 21,
+          "leader": 63,
+          "gap_ms": 292039,
+          "reason": null
+        },
+        "HUL": {
+          "status": "Lapped",
+          "lap": 7,
+          "leader": 63,
+          "gap_ms": 1312125,
+          "reason": null
+        },
+        "SAI": {
+          "status": "Lapped",
+          "lap": 23,
+          "leader": 63,
+          "gap_ms": 114565,
+          "reason": null
+        },
+        "BOT": {
+          "status": "Lapped",
+          "lap": 23,
+          "leader": 63,
+          "gap_ms": 80751,
+          "reason": null
+        }
+      }
+    }
+  },
+  "Italian Race": {
+    "path": "2026-09-06_Italian_Grand_Prix/2026-09-06_Race",
+    "input": {
+      "fastf1": "3.10.0",
+      "pandas": "3.1.2",
+      "sha256": "ed21b09cdf59e0c720262aed28167c220f0c04af3714de756205c14f9248b2c6"
+    },
+    "expected": {
+      "deletion_summary": "19 周",
+      "deleted_laps": 19,
+      "best_lap_ms": {
+        "ANT": 83504,
+        "VER": 84242,
+        "HUL": 84364,
+        "RUS": 84390,
+        "NOR": 84864,
+        "GAS": 84927,
+        "COL": 84933,
+        "PIA": 85125,
+        "HAM": 85300,
+        "ALB": 85341,
+        "LAW": 85578,
+        "SAI": 85683,
+        "OCO": 85711,
+        "LIN": 86028,
+        "BOR": 86188,
+        "TSU": 86320,
+        "BEA": 86356,
+        "PER": 86914,
+        "BOT": 87325,
+        "ALO": 87961,
+        "STR": 88415
+      },
+      "weather_charts": {
+        "air_temp": {
+          "label": "Air Temperature [°C]",
+          "samples": 176,
+          "sha256": "6d69842616bb88b22bb55f1c0caffd2073d7f86e210c142d5128704878fb8676"
+        },
+        "track_temp": {
+          "label": "Track Temperature [°C]",
+          "samples": 176,
+          "sha256": "57f7c7c0c3e141a7f44bd35c53db04f908fe396dc1787b161964acba26417132"
+        },
+        "wind_speed": {
+          "label": "Wind Speed [m/s]",
+          "samples": 176,
+          "sha256": "7009e44f497791e054dc2e6a70bf2a2eac51edba80a90a27743e49580bc00543"
+        },
+        "rainfall": {
+          "label": "Rainfall [0 = dry, 1 = raining]",
+          "samples": 176,
+          "sha256": "b1d90c9b52a52ae4c8b0ada0804f54ff3d148a42c9600b25ed9744e0e21c8f1f",
+          "wet_samples": 0
+        }
+      },
+      "track_status": ["1", "7", "6", "2", "1", "2", "1", "2", "1", "5", "4", "2", "1", "2", "1", "2"],
+      "final_crossings": {
+        "PER": {
+          "status": "Lapped",
+          "lap": 52,
+          "leader": 12,
+          "gap_ms": 151918,
+          "reason": null
+        },
+        "ALO": {
+          "status": "Retired",
+          "lap": 23,
+          "leader": 63,
+          "gap_ms": 57934,
+          "reason": null
+        },
+        "LEC": {
+          "status": "Retired",
+          "lap": 2,
+          "leader": 63,
+          "gap_ms": 766938,
+          "reason": null
+        },
+        "STR": {
+          "status": "Retired",
+          "lap": 27,
+          "leader": null,
+          "gap_ms": null,
+          "reason": "missing_own_record"
+        },
+        "ALB": {
+          "status": "Lapped",
+          "lap": 52,
+          "leader": 12,
+          "gap_ms": 103773,
+          "reason": null
+        },
+        "OCO": {
+          "status": "Lapped",
+          "lap": 52,
+          "leader": 12,
+          "gap_ms": 90104,
+          "reason": null
+        },
+        "BOT": {
+          "status": "Lapped",
+          "lap": 51,
+          "leader": 12,
+          "gap_ms": 180671,
+          "reason": null
+        }
+      }
+    }
+  }
+}

@@ -156,6 +156,7 @@ def session_input_fingerprint(session: object, *, include_messages: bool) -> dic
                 or (isinstance(event, pd.Series) and event.empty)):
             return None
         inputs["event"] = _normalise_input_value(event)
+        inputs["t0_date"] = _normalise_input_value(getattr(session, "t0_date", None))
         for name in components[1:]:
             # Every selected property must be present; an unavailable value is
             # not equivalent to an empty input. FastF1 may raise DataNotLoadedError.

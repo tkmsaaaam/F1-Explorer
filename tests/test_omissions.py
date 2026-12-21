@@ -44,3 +44,8 @@ def test_untimed_laps_explain_both_run_history_omissions():
         session = SimpleNamespace(name=name, laps=pd.DataFrame({"LapTime": [pd.NaT]}))
         missing = figure_omissions(session, [])
         assert [line[2:4] for line in missing if "有効なラップタイムがない" in line] == ["05", "06"]
+
+
+def test_weather_observations_without_utc_origin_explain_missing_chart():
+    session = SimpleNamespace(name="Race", weather_data=pd.DataFrame({"Time": [pd.Timedelta(0)], "AirTemp": [20]}))
+    assert any(line.startswith("R-14") and "UTC" in line for line in figure_omissions(session, []))

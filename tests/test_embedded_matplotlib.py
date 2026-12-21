@@ -38,8 +38,15 @@ class EmbeddedMatplotlibTest(unittest.TestCase):
             plot.assert_not_called()
             log.warning.assert_called_once()
 
+    def test_weather_without_stream_origin_does_not_use_scheduled_start(self):
+        session = SimpleNamespace(date=pd.Timestamp("2026-01-01"), t0_date=pd.NaT,
+                                  weather_data=pd.DataFrame({"Time": [pd.Timedelta(0)], "Rainfall": [True]}))
+        with patch.object(weather, "save_matplotlib") as save:
+            weather.execute(session, Mock(), ".")
+        save.assert_not_called()
+
     def test_partial_weather_keeps_available_charts(self):
-        session = SimpleNamespace(date=pd.Timestamp("2026-01-01"), weather_data=pd.DataFrame({
+        session = SimpleNamespace(t0_date=pd.Timestamp("2026-01-01"), weather_data=pd.DataFrame({
             "Time": pd.to_timedelta([0, 1], unit="s"), "Rainfall": [False, False], "AirTemp": [None, None],
         }))
         with patch.object(weather, "save_matplotlib") as save:
@@ -48,7 +55,7 @@ class EmbeddedMatplotlibTest(unittest.TestCase):
         self.assertEqual("./rainfall.png", save.call_args.args[1])
 
     def test_weather_omits_untimed_rows_and_preserves_gaps(self):
-        session = SimpleNamespace(date=pd.Timestamp("2026-01-01"), weather_data=pd.DataFrame({
+        session = SimpleNamespace(t0_date=pd.Timestamp("2026-01-01"), weather_data=pd.DataFrame({
             "Time": pd.to_timedelta([2, None, 1, 0], unit="s"),
             "Rainfall": pd.Series([True, False, pd.NA, False], dtype="boolean"),
             "AirTemp": [None, 25, None, None],
@@ -57,6 +64,7 @@ class EmbeddedMatplotlibTest(unittest.TestCase):
             weather.execute(session, Mock(), ".")
         save.assert_called_once()
         trace, = embed_matplotlib(save.call_args.args[0]).data
+        self.assertEqual(pd.Timestamp(trace.x[-1]), pd.Timestamp("2026-01-01 00:00:02", tz="UTC"))
         dry, missing, wet = trace.y
         self.assertEqual((dry, wet), (0, 1))
         self.assertTrue(pd.isna(missing))
@@ -159,7 +167,7 @@ class EmbeddedMatplotlibTest(unittest.TestCase):
     def test_weather_output_embeds_graph_without_image_rendering(self):
         from f1_explorer.visualizations.weather import plot_weather
 
-        session = SimpleNamespace(name="Practice 1", date=pd.Timestamp("2026-09-30"),
+        session = SimpleNamespace(name="Practice 1", t0_date=pd.Timestamp("2026-09-30"),
                                   weather_data=pd.DataFrame({
                                       "Time": pd.to_timedelta([0, 60], unit="s"), "Rainfall": [0, 1],
                                   }))

@@ -306,6 +306,7 @@ class AnalysisStateTest(unittest.TestCase):
         from f1_explorer.analysis_state import session_input_fingerprint
 
         changes = {
+            "t0_date": lambda s: setattr(s, "t0_date", pd.Timestamp("2026-01-01")),
             "event": lambda s: s.event.update(Round=2),
             "results": lambda s: s.results.__setitem__("Position", [2]),
             "laps": lambda s: s.laps.__setitem__("Value", [2]),

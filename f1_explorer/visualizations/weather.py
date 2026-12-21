@@ -2,9 +2,9 @@ import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 import pandas as pd
 from fastf1.core import Session
-from fastf1.exceptions import DataNotLoadedError
 from opentelemetry import trace
 
+from f1_explorer.session_quality import loaded_attribute
 from f1_explorer.visualizations.output import WarningLoggerLike, save_matplotlib
 
 tracer = trace.get_tracer(__name__)
@@ -12,9 +12,8 @@ tracer = trace.get_tracer(__name__)
 
 @tracer.start_as_current_span("execute")
 def execute(session: Session, log: WarningLoggerLike, dir_path: str):
-    try:
-        data = session.weather_data
-    except DataNotLoadedError:
+    data = loaded_attribute(session, "weather_data")
+    if not isinstance(data, pd.DataFrame):
         log.warning("Weather data unavailable; skipping weather charts")
         return
     if "Time" not in data or data["Time"].isna().all():
@@ -40,10 +39,15 @@ def plot_weather(session: Session, log: WarningLoggerLike, key: str, filepath: s
     if values is None or values.isna().all():
         log.warning(f"Weather data missing {key}; skipping chart")
         return
+    # Weather Time is elapsed since stream zero, including pre-session observations.
+    origin = loaded_attribute(session, "t0_date")
+    if pd.isna(origin):
+        log.warning(f"Missing UTC time origin for {key}, skipping chart")
+        return
     fig, ax = plt.subplots(figsize=(12.8, 7.2), dpi=150, layout='tight')
     try:
         plt.tight_layout()
-        x = list((session.date + weather.Time).values)
+        x = list((origin + weather.Time).values)
         y = values.to_numpy(dtype=float, na_value=float("nan"))
         ax.plot(x, y)
         ax.set_xlabel("Time [UTC, HH:MM]")

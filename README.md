@@ -100,6 +100,34 @@ To generate a detailed HTML coverage report, run:
 Open `htmlcov/index.html` in a browser to view it. The `-W` option makes
 deprecation warnings fail the test run.
 
+### Local offline regression tests
+
+Run this suite in its own process from the repository root. Ordinary pytest
+discovery excludes it. Use only a trusted FastF1 cache because FastF1 reads
+pickled data. Stop cache writers before copying and allow about 2 GB of
+temporary disk space for the current snapshot.
+
+```bash
+MPLBACKEND=Agg .venv/bin/python -m pytest tests/real_data/regression.py -q -W error::DeprecationWarning
+```
+
+For each case the fixture copies the HTTP database and one session directory
+from `cache/` into a fresh temporary directory. It enables FastF1 offline mode
+and blocks DNS lookups and socket connections. Missing cache inputs fail the
+check. No personal `config.json` is needed.
+
+[Expected results](tests/real_data/expected.json) pair the FastF1 and pandas
+versions and parsed cache SHA-256 with report metrics. The 2026 Abu Dhabi
+weekend covers deleted laps and personal bests, including PIA's valid FP2
+1:26.055. Practice and qualifying use fixed distance boundaries to check
+interpolated segment times. Weather checks compare plotted UTC timestamps
+and values before conversion to Plotly. The cached Abu Dhabi race lacks weather,
+so it checks chart omission. The Dutch Sprint covers rain and the Italian
+race covers red flags, SC/VSC, lapped cars and retirements.
+
+If the input version changes, review the cache changes and the new metrics
+before updating the corresponding baseline together. Keep raw caches local.
+
 ## Configuration
 
 Before running the scripts, create a local configuration file:
@@ -219,6 +247,11 @@ Missing or blank race control messages or entirely unknown deletion flags displa
 Lap numbers come from FastF1's `LapNumber`. The original `DeletedReason`
 text can refer to a different lap.
 A missing figure with no recorded explanation is marked 原因未記録.
+
+Weather charts use the UTC start of the timing stream (`session.t0_date`)
+plus each observation's elapsed `Time`. The stream can begin before the
+scheduled start. If its UTC origin is unavailable, the report omits the
+weather charts and explains why in the panel.
 
 To preview a selection of session reports under the GitHub Pages project path,
 start with an empty directory and rebuild the index there. Replace the example
@@ -392,8 +425,8 @@ session FastF1 calls Sprint Shootout. For an existing session, each command
 loads FastF1 data before checking whether the report can be reused.
 A report is reusable only when the final loaded
 session status is `Finished`, its normalized event/results/laps/weather/status/
-track-status/car/position inputs match the successful manifest, and every
-recorded output still exists. Reuse also requires matching analysis source,
+track-status/car/position inputs and timing stream origin match the successful
+manifest, and every recorded output still exists. Reuse also requires matching analysis source,
 Python and installed dependency versions, and the year/round/session/entrypoint
 identity. Practice and Qualifying also compare effective configuration. All
 sessions include race-control messages in the input comparison because
