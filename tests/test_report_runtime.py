@@ -333,7 +333,7 @@ Promise.resolve().then(() => {
 
 
 @pytest.mark.parametrize("header, label", [("ALT", "#7 ALT"), ("#7", "#7")])
-def test_race_laptime_table_driver_selection(tmp_path, header, label):
+def test_race_laptime_driver_and_team_selection_syncs_lazy_figures(tmp_path, header, label):
     if shutil.which("node") is None:
         pytest.skip("Node.js is required for the embedded JavaScript test")
     with patch("f1_explorer.visualizations.report._plotly_js", return_value=""):
@@ -345,15 +345,29 @@ const headers = ["Lap", "DUP", "DRIVER_HEADER", "DUP"];
 const values = [["1", "2"], ["80.0<br>(5.000<br>85.000)", "81"], ["82", ""], ["83", "84"]];
 const colors = [["grey","grey"], ["red","red"], ["yellow","grey"], ["white","white"]];
 const table = {type:"table", header:{values:headers}, cells:{values, fill:{color:colors}}};
-const meta = {f1ExplorerKind:"raceLapTimeTable", driverNumbers:["44","7","1"]};
-const nodes = ["race", "other"].map(key => ({
-  dataset:{plotlySource:key}, on(){}, parentNode:{insertBefore(el) {this.controls = el;}},
+const fixtures = {
+  chart: {
+    data: ["1", "44"].map(number => ({type:"scatter", mode:"markers", name:"DUP", number})),
+    layout:{meta:{f1ExplorerKind:"raceLapTime", driverNumbers:["1","44"],
+                  driverNames:["DUP","DUP"], driverTeams:[null,"Team A"]}},
+  },
+  table: {
+    data:[table],
+    layout:{meta:{f1ExplorerKind:"raceLapTimeTable", driverNumbers:["44","7","1"],
+                  driverNames:headers.slice(1), driverTeams:["Team A","Team A",null]}},
+  },
+  other: {data:[table], layout:{}},
+};
+const nodes = Object.keys(fixtures).map(key => ({
+  dataset:{plotlySource:key, figureKind:fixtures[key].layout.meta?.f1ExplorerKind}, on(){},
 }));
+const [chartNode, tableNode, otherNode] = nodes;
+const host = {children:[], append(el) {this.children.push(el);}};
 global.document = {
   getElementById(key) {
-    return {textContent:JSON.stringify({data:[table], layout:key === "race" ? {meta} : {}})};
+    return key === "race-driver-filter" ? host : {textContent:JSON.stringify(fixtures[key])};
   },
-  querySelectorAll(selector) {return selector === ".zoomable-image" ? [] : nodes;},
+  querySelectorAll(selector) {return selector === "[data-plotly-source]" ? nodes : [];},
   createElement(tag) {
     return {tag, children:[], append(...items) {this.children.push(...items);},
             addEventListener(name, fn) {this[name] = fn;}};
@@ -362,6 +376,11 @@ global.document = {
 global.window = {Plotly:{
   newPlot(node, data) {node.data = data; return Promise.resolve();},
   restyle(node, update, indices) {
+    if (node === chartNode) {
+      node.data.forEach((trace, i) => {trace.visible = update.visible[i];});
+      return;
+    }
+    assert.equal(node, tableNode);
     assert.deepEqual(indices, [0]);
     const trace = node.data[0];
     [trace.header.values] = update["header.values"];
@@ -369,39 +388,66 @@ global.window = {Plotly:{
     [trace.cells.fill.color] = update["cells.fill.color"];
   },
 }};
+let intersect;
+global.IntersectionObserver = window.IntersectionObserver = class {
+  constructor(callback) {intersect = target => callback([{target, isIntersecting:true}]);}
+  observe() {}
+  unobserve() {}
+};
 SCRIPT
-Promise.resolve().then(() => {
-  assert.equal(nodes[1].parentNode.controls, undefined);
-  const elements = nodes[0].parentNode.controls.children;
-  const labels = elements.filter(el => el.tag === "label");
-  const inputs = labels.map(label => label.children[0]);
+(async () => {
+  assert.equal(host.children.length, 1);
+  const elements = host.children[0].children;
+  const labels = elements.flatMap(el => el.children).filter(el => el.tag === "label");
+  const inputs = new Map(labels.map(label => [label.children[0].value, label.children[0]]));
   const hint = elements.find(el => el.tag === "p");
   const click = text => elements.find(el => el.textContent === text).click();
-  const toggle = number => {
-    const input = inputs.find(input => input.value === number);
+  const toggle = key => {
+    const input = inputs.get(key);
     input.checked = !input.checked;
     input.change();
   };
-  assert.deepEqual(labels.map(label => label.children[1].trim()), ["#44 DUP", "DRIVER_LABEL", "#1 DUP"]);
+  const team = inputs.get("Team A");
+  assert.deepEqual(labels.map(label => label.children[1].trim()).sort(),
+                   ["Team A", "#44 DUP", "DRIVER_LABEL", "#1 DUP"].sort());
+  assert.ok([...inputs.values()].every(input => input.checked));
+  toggle("Team A");
+  assert.equal(chartNode.data, undefined);
+  intersect(chartNode);
+  intersect(otherNode);
+  await Promise.resolve();
+  assert.deepEqual(chartNode.data.map(trace => trace.visible), [true, false]);
+  assert.deepEqual(chartNode.data.map(trace => trace.name), ["#1 DUP", "#44 DUP"]);
+  toggle("44");
+  assert.equal(team.indeterminate, true);
+  assert.equal(tableNode.data, undefined);
+  intersect(tableNode);
+  await Promise.resolve();
   function check(columns) {
-    const trace = nodes[0].data[0];
-    assert.deepEqual(inputs.map(input => input.checked), inputs.map((_,i) => columns.includes(i+1)));
-    assert.deepEqual(trace.header.values, columns.map(i => ["Lap", "#44 DUP", "DRIVER_HEADER", "#1 DUP"][i]));
+    const trace = tableNode.data[0];
+    assert.deepEqual(chartNode.data.map(t => t.number), ["1","44"]);
+    assert.deepEqual(chartNode.data.map(t => t.visible), [columns.includes(3), columns.includes(1)]);
+    assert.deepEqual(["44","7","1"].map(n => inputs.get(n).checked), [1,2,3].map(i => columns.includes(i)));
+    assert.deepEqual(trace.header.values, columns.map(i => ["Lap","#44 DUP","DRIVER_HEADER","#1 DUP"][i]));
     assert.deepEqual(trace.cells.values, columns.map(i => values[i]));
     assert.deepEqual(trace.cells.fill.color, columns.map(i => colors[i]));
     assert.equal(hint.hidden, columns.length !== 1);
   }
-  check([0,1,2,3]);
-  toggle("7"); check([0,1,3]);
+  check([0,1,3]);
   toggle("44"); check([0,3]);
   toggle("1"); check([0]);
   toggle("7"); check([0,2]);
   click("全解除"); check([0]);
   assert.match(hint.textContent, /選択/);
-  toggle("1"); check([0,3]);
-  toggle("44"); check([0,1,3]);
+  toggle("Team A"); check([0,1,2]);
+  assert.equal(team.indeterminate, false);
+  assert.equal(team.checked, true);
   click("全選択"); check([0,1,2,3]);
-}).catch(error => {console.error(error); process.exitCode=1;});
+  chartNode.data[0].visible = "legendonly";
+  assert.equal(inputs.get("1").checked, true);
+  toggle("7"); check([0,1,3]);
+  assert.deepEqual(otherNode.data, [table]);
+})().catch(error => {console.error(error); process.exitCode=1;});
 '''.replace("DRIVER_HEADER", header).replace("DRIVER_LABEL", label).replace("SCRIPT", script)
     result = subprocess.run(["node", "-"], input=harness, text=True, capture_output=True, timeout=15)
     assert result.returncode == 0, result.stderr

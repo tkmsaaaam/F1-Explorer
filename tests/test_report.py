@@ -525,6 +525,25 @@ class SessionReportTest(unittest.TestCase):
         self.assertIn('<p class="segment-timing-note">補間推定値 &lt;精度保証なし&gt;</p>', html)
 
     @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_race_selection_precedes_navigation_and_links_only_interactive_cards(self, _runtime):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            report = SessionReport(SimpleNamespace(name="Sprint"), root)
+            chart = go.Figure(go.Scatter(x=[1], y=[80]))
+            chart.update_layout(meta={"f1ExplorerKind": "raceLapTime", "driverNumbers": ["7"],
+                                      "driverNames": ["ALT"], "driverTeams": [None]})
+            report.register_plotly(chart, root / "laptime_by_lap_number.png")
+            table = root / "laptime_table.png"
+            table.write_bytes(b"png")
+            report.register_image(table)
+            html = report.write(scan_existing=False).read_text()
+        self.assertLess(html.index('id="race-driver-filter"'), html.index("<nav>"))
+        self.assertIn('data-figure-kind="raceLapTime"', html)
+        self.assertNotIn('data-figure-kind="raceLapTimeTable"', html)
+        self.assertEqual(html.count('href="#race-driver-filter"'), 1)
+        self.assertIn('class="zoomable-image"', html)
+
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
     def test_card_kind_comes_from_layout_meta(self, _runtime):
         cases = (
             ("raceLapTime", 'class="r02-rules"'),

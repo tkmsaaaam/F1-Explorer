@@ -320,12 +320,19 @@ defines its five tabs and sets `telemetryComparison` so the report skips the
 generic line-chart range sliders.
 The report applies table styling when the figure contains a Plotly table trace.
 
-In the Race and Sprint HTML lap-time table (R-08), use the checkboxes labeled
-with each driver's number and abbreviation to compare drivers. If the abbreviation
-is missing, the checkbox and column header show only the number. All drivers
-start selected. Clear all (全解除) keeps the lap column and shows a prompt.
-Select all (全選択) restores the original columns. The selection works offline
-and the PNG saved during analysis always includes every driver in the table.
+At the top of each Race and Sprint report, select drivers or teams to filter
+the interactive lap-time chart (R-02) and table (R-08) by car number. Each
+card links back to these controls. All drivers start selected. A missing
+abbreviation appears as the car number alone. Duplicate abbreviations include
+car numbers in the chart legend and table headers. Team checkboxes show when
+only some drivers are selected. Drivers with unknown teams can still be
+selected individually.
+
+Clear all (全解除) hides every trace and leaves the lap column and a prompt.
+Select all (全選択) restores the original trace and column order. Selections
+also apply to figures that have yet to render. R-02's legend toggles traces
+just on the chart. The next change to the shared controls resets that
+override. The controls work offline, and saved PNGs retain all drivers.
 
 In Qualifying and Sprint Qualifying, the lap-time table and time-axis chart
 show laps from Q1-Q3 (SQ1-SQ3) and leave out pit-in and pit-out laps. If the

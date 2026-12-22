@@ -320,6 +320,7 @@ def test_interactive_range_without_clean_or_timed_laps(name):
 def test_non_race_interactive_laptime_range_keeps_full_autorange():
     figure = _make_interactive_laptime_by_lap_number(_race_session("Qualifying"))
 
+    assert "driverNumbers" not in figure.layout.meta
     assert figure.layout.yaxis.range is None
     assert figure.layout.yaxis.autorange == "reversed"
     assert figure.data[0].line.color == "gray"
@@ -566,14 +567,17 @@ def test_laptime_table_driver_selection_preserves_exported_columns(name, tmp_pat
     laps["Compound"] = ["SOFT", "HARD", "MEDIUM"]
     session = SimpleNamespace(
         name=name, laps=laps, drivers=[44, 99, 7, 1],
-        get_driver=lambda n: SimpleNamespace(Abbreviation="ALT" if n == 7 else "DUP"),
+        get_driver=lambda n: SimpleNamespace(Abbreviation="ALT" if n == 7 else "DUP", TeamName=f"Team {n}"),
     )
     with patch.object(run_volume.go.Figure, "write_image", autospec=True) as export:
         plot_laptime(session, MagicMock(), output_dir=tmp_path)
     figure, path = export.call_args.args
     assert path == tmp_path / "laptime_table.png"
     if name in ("Race", "Sprint"):
-        assert figure.layout.meta == {"f1ExplorerKind": "raceLapTimeTable", "driverNumbers": ["44", "7", "1"]}
+        assert figure.layout.meta == {
+            "f1ExplorerKind": "raceLapTimeTable", "driverNumbers": ["44", "7", "1"],
+            "driverNames": ["DUP", "ALT", "DUP"], "driverTeams": ["Team 44", "Team 7", "Team 1"],
+        }
     else:
         assert figure.layout.meta is None
     table = figure.data[0]
@@ -595,3 +599,39 @@ def test_race_laptime_table_uses_number_for_missing_abbreviation(abbreviation):
     with patch.object(run_volume, "save_plotly") as save:
         plot_laptime(session, MagicMock(), output_dir="test-output")
     assert list(save.call_args.args[0].data[0].header.values) == ["Lap", "#7"]
+    assert save.call_args.args[0].layout.meta["driverNames"] == ["#7"]
+
+
+@pytest.mark.parametrize("name", ["Race", "Sprint"])
+def test_laptime_chart_selection_follows_timed_traces_in_classification_order(name):
+    session = _race_session(name)
+    session.laps = _laps(["1", "7", "44"], [1, 1, 1])
+    session.laps["Driver"] = ["DUP", "ALT", "DUP"]
+    session.laps["Team"] = ["Red", "Blue", "Blue"]
+    session.laps["IsAccurate"] = True
+    session.laps["Deleted"] = False
+    session.laps["TrackStatus"] = "1"
+    session.laps.loc[1, "LapTime"] = pandas.NaT
+    session.results = pandas.DataFrame({"DriverNumber": ["44", "7", "1"], "Position": [1, 2, 3]})
+    figure = _make_interactive_laptime_by_lap_number(session)
+    assert figure.layout.meta == {
+        "f1ExplorerKind": "raceLapTime", "f1ExplorerDisplayRules": True,
+        "driverNumbers": ["44", "1"], "driverNames": ["DUP", "DUP"], "driverTeams": ["Blue", "Red"],
+    }
+    assert [list(trace.y) for trace in figure.data] == [[82.0], [80.0]]
+
+
+@pytest.mark.parametrize("name", ["Race", "Sprint"])
+def test_race_team_selection_uses_first_known_team_even_on_untimed_laps(name):
+    session = _race_session(name)
+    session.drivers = ["1"]
+    session.get_driver = lambda number: SimpleNamespace(Abbreviation="VER", TeamName=pandas.NA)
+    session.laps["Team"] = [pandas.NA, " ", " Red ", None, None]
+    session.laps.loc[2, "LapTime"] = pandas.NaT
+
+    chart = _make_interactive_laptime_by_lap_number(session)
+    with patch.object(run_volume, "save_plotly") as save:
+        plot_laptime(session, MagicMock(), output_dir="test-output")
+    table = save.call_args.args[0]
+    assert chart.layout.meta["driverTeams"] == table.layout.meta["driverTeams"] == ["Red"]
+    assert chart.layout.showlegend is True

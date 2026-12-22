@@ -185,9 +185,13 @@ def _render_card(item: ReportItem, heading: str, spec_anchor: str | None = None)
             records = meta.get("longRunSelection")
             if isinstance(records, list):
                 body.append(selection_details(records))
+        kind_attr = ""
+        if figure_kind in ("raceLapTime", "raceLapTimeTable") and meta.get("driverNumbers"):
+            kind_attr = f' data-figure-kind="{figure_kind}"'
+            body.append('<p><a href="#race-driver-filter">表示する車両を変更</a></p>')
         body.append(
             f'<div class="{classes}" data-plotly-source="{escape(data_id)}" '
-            f'data-report-section="{escape(item.section)}"></div>'
+            f'data-report-section="{escape(item.section)}"{kind_attr}></div>'
         )
         body.append(f'<script type="application/json" id="{escape(data_id)}">{safe_json}</script>')
     else:

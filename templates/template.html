@@ -40,7 +40,9 @@ main { width: 100%; margin: 0 auto; padding: 1rem clamp(1rem, 2vw, 2rem) 4rem; }
 .plotly-container { min-height: 640px; height: 640px; width: 100%; max-width: 100%; overflow-x: hidden; }
 .plotly-container.table { min-height: 900px; height: 900px; }
 .plotly-container.best-comparison { min-height: 1500px; height: 1500px; }
-.driver-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; min-width: 0; padding: .75rem 1rem; border: 1px solid #d9dee5; border-radius: 6px; background: #f5f7fa; }
+.driver-filter > div { display: flex; flex-wrap: wrap; gap: .5rem 1rem; width: 100%; }
+.driver-filter > div + div { border-top: 1px solid #d9dee5; padding-top: .6rem; }
+.driver-filter { margin: 1rem clamp(1rem, 2vw, 2rem); display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; min-width: 0; padding: .75rem 1rem; border: 1px solid #d9dee5; border-radius: 6px; background: #f5f7fa; }
 .driver-filter legend { font-weight: 600; }
 .driver-filter label, .driver-filter button { cursor: pointer; font-size: .9rem; }
 .driver-filter input { accent-color: #145da0; vertical-align: middle; }
@@ -58,60 +60,123 @@ main { width: 100%; margin: 0 auto; padding: 1rem clamp(1rem, 2vw, 2rem) 4rem; }
 </style></head><body>
 <header id="summary"><h1>F1 Explorer — @@EVENT_NAME@@ / @@SESSION_NAME@@</h1><p>Generated: @@GENERATED@@</p>@@SEPARATOR_NOTE@@<p>Use the camera button on an interactive chart to save it as a PNG.</p><p>Line charts provide axis range controls, except for tables, telemetry comparisons, and track maps.</p></header>
 @@QUALITY@@
+<div id="race-driver-filter" lang="ja"></div>
 <nav>@@NAV@@</nav><main>@@BODY@@</main>
 <script>@@PLOTLY_JS@@</script>
 <script>
 (function() {
-  const addDriverFilter = (node, trace, numbers, labels) => {
-    const headers = trace.header.values, values = trace.cells.values, colors = trace.cells.fill.color;
+  const nodes = document.querySelectorAll("[data-plotly-source]");
+  const readFigure = node => {
+    const source = document.getElementById(node.dataset.plotlySource);
+    return source && JSON.parse(source.textContent);
+  };
+
+  // Read only the two linked figures before lazy rendering. Their driver orders can differ.
+  const raceFigures = new Map();
+  const drivers = new Map();
+  for (const node of nodes) {
+    if (!["raceLapTime", "raceLapTimeTable"].includes(node.dataset.figureKind)) continue;
+    const figure = readFigure(node);
+    const meta = figure?.layout?.meta;
+    if (!meta?.driverNumbers?.length) continue;
+    raceFigures.set(node, figure);
+    meta.driverNumbers.forEach((number, i) => {
+      const name = meta.driverNames?.[i] ?? figure.data[0].header?.values[i + 1] ?? `#${number}`;
+      const team = meta.driverTeams?.[i] || drivers.get(number)?.team;
+      const label = name === `#${number}` ? name : `#${number} ${name}`;
+      drivers.set(number, {label, team});
+    });
+  }
+
+  const selected = new Set(drivers.keys());
+  const filters = [];
+  const addDriverFilter = () => {
     const controls = document.createElement("fieldset");
     controls.className = "driver-filter";
     const legend = document.createElement("legend");
-    legend.textContent = "表示するドライバー";
+    const targets = Array.from(raceFigures.keys(), node => node.dataset.figureKind === "raceLapTime" ? "R-02" : "R-08");
+    legend.textContent = `ラップタイムの車両選択（${targets.join("・")}）`;
     controls.append(legend);
     const hint = document.createElement("p");
     hint.textContent = "ラップタイムを表示するドライバーを選択してください。";
-    hint.hidden = numbers.length > 0;
-    const update = () => {
-      const columns = [0];
-      inputs.forEach((input, i) => { if (input.checked) columns.push(i + 1); });
-      hint.hidden = columns.length > 1;
-      window.Plotly.restyle(node, {
-        "header.values": [columns.map(i => headers[i])],
-        "cells.values": [columns.map(i => values[i])],
-        "cells.fill.color": [columns.map(i => colors[i])],
-      }, [0]);
+    const inputs = new Map();
+    const teams = new Map();
+    const change = (numbers, checked) => {
+      for (const number of numbers) {
+        if (checked) selected.add(number);
+        else selected.delete(number);
+        inputs.get(number).checked = checked;
+      }
+      for (const {input, members} of teams.values()) {
+        const count = members.filter(number => selected.has(number)).length;
+        input.checked = count === members.length;
+        input.indeterminate = count > 0 && count < members.length;
+      }
+      hint.hidden = selected.size > 0;
+      filters.forEach(apply => apply());
     };
     for (const [text, checked] of [["全選択", true], ["全解除", false]]) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = text;
-      button.addEventListener("click", () => {
-        inputs.forEach(input => { input.checked = checked; });
-        update();
-      });
+      button.addEventListener("click", () => change(drivers.keys(), checked));
       controls.append(button);
     }
-    const inputs = numbers.map((number, i) => {
+    const checkbox = (group, value, text, members) => {
       const label = document.createElement("label");
       const input = document.createElement("input");
       input.type = "checkbox";
-      input.value = number;
+      input.value = value;
       input.checked = true;
-      input.addEventListener("change", update);
-      label.append(input, " " + labels[i]);
-      controls.append(label);
+      input.addEventListener("change", () => change(members, input.checked));
+      label.append(input, " " + text);
+      group.append(label);
       return input;
-    });
-    controls.append(hint);
-    node.parentNode.insertBefore(controls, node);
+    };
+    const teamGroup = document.createElement("div");
+    const driverGroup = document.createElement("div");
+    for (const [number, {label, team}] of drivers) {
+      inputs.set(number, checkbox(driverGroup, number, label, [number]));
+      if (!team) continue;
+      if (!teams.has(team)) {
+        const members = [];
+        teams.set(team, {members, input: checkbox(teamGroup, team, team, members)});
+      }
+      teams.get(team).members.push(number);
+    }
+    if (teams.size) controls.append(teamGroup);
+    hint.hidden = true;
+    controls.append(driverGroup, hint);
+    document.getElementById("race-driver-filter").append(controls);
+  };
+  if (drivers.size) addDriverFilter();
+
+  const linkRaceFigure = (node, figure) => {
+    const {driverNumbers, f1ExplorerKind} = figure.layout.meta;
+    let apply;
+    if (f1ExplorerKind === "raceLapTimeTable") {
+      const {header, cells} = figure.data[0];
+      const headers = header.values, values = cells.values, colors = cells.fill.color;
+      apply = () => {
+        const columns = [0];
+        driverNumbers.forEach((number, i) => { if (selected.has(number)) columns.push(i + 1); });
+        window.Plotly.restyle(node, {
+          "header.values": [columns.map(i => headers[i])],
+          "cells.values": [columns.map(i => values[i])],
+          "cells.fill.color": [columns.map(i => colors[i])],
+        }, [0]);
+      };
+    } else {
+      apply = () => window.Plotly.restyle(node, {visible: driverNumbers.map(number => selected.has(number))});
+    }
+    filters.push(apply);
+    if (selected.size !== drivers.size) apply();
   };
 
   const render = (node) => {
     if (node.dataset.rendered) return;
-    const source = document.getElementById(node.dataset.plotlySource);
-    if (!source || !window.Plotly) return;
-    const figure = JSON.parse(source.textContent);
+    const figure = raceFigures.get(node) || readFigure(node);
+    if (!figure || !window.Plotly) return;
     figure.layout = Object.assign({}, figure.layout || {});
     const table = Array.isArray(figure.data) && figure.data.some((trace) => trace.type === "table");
     const figureKind = figure.layout.meta && figure.layout.meta.f1ExplorerKind;
@@ -149,22 +214,18 @@ main { width: 100%; margin: 0 auto; padding: 1rem clamp(1rem, 2vw, 2rem) 4rem; }
         });
       }
     }
-    let driverLabels;
-    if (figureKind === "raceLapTimeTable") {
-      const header = figure.data[0].header;
-      const names = header.values.slice(1);
-      driverLabels = figure.layout.meta.driverNumbers.map((number, i) => {
-        const prefix = `#${number}`;
-        return names[i] === prefix ? prefix : `${prefix} ${names[i]}`;
-      });
+    if (raceFigures.has(node)) {
+      const names = table ? figure.data[0].header.values.slice(1) : figure.data.map(trace => trace.name);
       names.forEach((name, i) => {
-        if (names.indexOf(name) !== names.lastIndexOf(name)) header.values[i + 1] = driverLabels[i];
+        if (names.indexOf(name) !== names.lastIndexOf(name)) {
+          const label = drivers.get(figure.layout.meta.driverNumbers[i]).label;
+          if (table) figure.data[0].header.values[i + 1] = label;
+          else figure.data[i].name = label;
+        }
       });
     }
     window.Plotly.newPlot(node, figure.data || [], figure.layout || {}, {responsive: true, displaylogo: false, scrollZoom: trackMap}).then(() => {
-      if (figureKind === "raceLapTimeTable") {
-        addDriverFilter(node, figure.data[0], figure.layout.meta.driverNumbers, driverLabels);
-      }
+      if (raceFigures.has(node)) linkRaceFigure(node, figure);
       if (figureKind === "trackMapComparison") {
         const meta = figure.layout.meta;
         let selectedDriver = meta.selectedDriver;
@@ -258,7 +319,6 @@ main { width: 100%; margin: 0 auto; padding: 1rem clamp(1rem, 2vw, 2rem) 4rem; }
     });
     node.dataset.rendered = "1";
   };
-  const nodes = document.querySelectorAll("[data-plotly-source]");
   if ("IntersectionObserver" in window) {
     const observer = new IntersectionObserver((entries) => entries.forEach((entry) => { if (entry.isIntersecting) { render(entry.target); observer.unobserve(entry.target); } }), {rootMargin: "300px"});
     nodes.forEach((node) => observer.observe(node));

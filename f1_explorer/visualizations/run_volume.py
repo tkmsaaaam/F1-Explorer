@@ -102,6 +102,28 @@ def _interactive_driver_style(session: Session, driver_number, team) -> tuple[st
     return color, dash
 
 
+def _race_driver_metadata(drivers: list[tuple[str, str, str | None]]) -> dict[str, list[str | None]]:
+    """Keep selection keys aligned with the displayed traces or table columns."""
+    return {
+        "driverNumbers": [number for number, _, _ in drivers],
+        "driverNames": [name for _, name, _ in drivers],
+        "driverTeams": [team for _, _, team in drivers],
+    }
+
+
+def _race_team(driver_laps: pandas.DataFrame, team: object = None) -> str | None:
+    if pandas.notna(team) and str(team).strip():
+        return str(team).strip()
+    for value in driver_laps.get("Team", ()):
+        if pandas.notna(value) and str(value).strip():
+            return str(value).strip()
+    return None
+
+
+def _race_driver_name(number: str, abbreviation: object) -> str:
+    return str(abbreviation).strip() if pandas.notna(abbreviation) and str(abbreviation).strip() else f"#{number}"
+
+
 @tracer.start_as_current_span("plot_lap_number_by_timing")
 def plot_lap_number_by_timing(session: Session, log: structlog.stdlib.BoundLogger, *, output_dir: str | Path | None = None):
     """y = ラップ番号
@@ -157,7 +179,7 @@ def plot_laptime(
         _save_laptime_sections(session, log, sections, output_dir, exclude_pit_laps=exclude_pit_laps)
         return
 
-    table, heights, driver_numbers = _make_laptime_table(
+    table, heights, drivers = _make_laptime_table(
         session,
         session.laps,
         "Qualifying" if periods is not None else "Lap",
@@ -168,7 +190,7 @@ def plot_laptime(
         layout=go.Layout(autosize=True, margin=go.layout.Margin(l=10, r=10, t=20, b=20, autoexpand=True)),
     )
     if _is_race_session(session):
-        fig.update_layout(meta={"f1ExplorerKind": "raceLapTimeTable", "driverNumbers": driver_numbers})
+        fig.update_layout(meta={"f1ExplorerKind": "raceLapTimeTable", **_race_driver_metadata(drivers)})
     image_height = max(1200, sum(heights) + 80)
     save_plotly(fig, resolve_output_dir(session, output_dir) / "laptime_table.png", log,
                 width=1920, height=image_height)
@@ -211,7 +233,7 @@ def _make_laptime_table(
         section_label: str,
         *,
         exclude_pit_laps: bool = False,
-) -> tuple[go.Table, list[int], list[str]]:
+) -> tuple[go.Table, list[int], list[tuple[str, str, str | None]]]:
     if exclude_pit_laps:
         laps = _laps_without_pit_laps(laps)
 
@@ -219,11 +241,7 @@ def _make_laptime_table(
     present_drivers = {str(driver_number) for driver_number in laps.DriverNumber.unique()}
     driver_numbers = [driver_number for driver_number in session.drivers if str(driver_number) in present_drivers]
     header = ["Lap" if race else f"{section_label} Lap"]
-    for driver_number in driver_numbers:
-        abbreviation = session.get_driver(driver_number).Abbreviation
-        if race and (pandas.isna(abbreviation) or not str(abbreviation).strip()):
-            abbreviation = f"#{driver_number}"
-        header.append(abbreviation)
+    drivers = []
     max_laps = max((
         len(laps[laps.DriverNumber.astype(str) == str(driver_number)])
         for driver_number in driver_numbers
@@ -234,6 +252,13 @@ def _make_laptime_table(
 
     for driver_number in driver_numbers:
         driver_laps = laps[laps.DriverNumber.astype(str) == str(driver_number)].sort_values(by='LapNumber')
+        driver = session.get_driver(driver_number)
+        abbreviation = driver.Abbreviation
+        if race:
+            abbreviation = _race_driver_name(str(driver_number), abbreviation)
+            team = _race_team(driver_laps, getattr(driver, "TeamName", None))
+            drivers.append((str(driver_number), abbreviation, team))
+        header.append(abbreviation)
         values = []
         lap_colors = []
         for row_index in range(len(driver_laps)):
@@ -286,7 +311,7 @@ def _make_laptime_table(
     return go.Table(
         header=go.table.Header(values=header, fill=go.table.header.Fill(color='lightgrey'), align='center'),
         cells=go.table.Cells(values=cells, fill=go.table.cells.Fill(color=colors), align='center'),
-    ), heights, [str(number) for number in driver_numbers]
+    ), heights, drivers
 
 
 def _laps_without_pit_laps(laps: pandas.DataFrame) -> pandas.DataFrame:
@@ -476,12 +501,20 @@ def _make_interactive_laptime_by_lap_number(session: Session) -> go.Figure:
     ranks = driver_order(session)
     lap_context = _lap_start_context(session.laps)
     groups = sorted(session.laps.groupby("DriverNumber"), key=lambda item: driver_sort_key(item[0], ranks))
+    race = _is_race_session(session)
+    drivers = []
     for driver_number, driver_laps in groups:
-        driver_laps = driver_laps.sort_values("LapNumber").dropna(subset=["LapTime"])
+        all_laps = driver_laps.sort_values("LapNumber")
+        driver_laps = all_laps.dropna(subset=["LapTime"])
         if driver_laps.empty:
             continue
-        driver = str(driver_laps.Driver.iloc[0])
-        team = driver_laps.Team.iloc[0] if "Team" in driver_laps else ""
+        abbreviation = driver_laps.Driver.iloc[0]
+        driver = _race_driver_name(str(driver_number), abbreviation) if race else str(abbreviation)
+        if race:
+            team = _race_team(all_laps)
+            drivers.append((str(driver_number), driver, team))
+        else:
+            team = driver_laps.Team.iloc[0] if "Team" in driver_laps else ""
         color, dash = _interactive_driver_style(session, driver_number, team)
         marker_colors, marker_line_colors, marker_line_widths, customdata = [], [], [], []
         for row in driver_laps.itertuples():
@@ -517,6 +550,10 @@ def _make_interactive_laptime_by_lap_number(session: Session) -> go.Figure:
         yaxis["autorange"] = "reversed"
     else:
         yaxis.update(autorange=False, range=y_range)
+    meta = {"f1ExplorerKind": "raceLapTime", "f1ExplorerDisplayRules": True}
+    if race:
+        meta.update(_race_driver_metadata(drivers))
+        fig.update_layout(showlegend=True)
     fig.update_layout(
         title="Lap Time by Lap Number (interactive)",
         xaxis_title="Lap Number",
@@ -524,7 +561,7 @@ def _make_interactive_laptime_by_lap_number(session: Session) -> go.Figure:
         xaxis=dict(rangeslider=dict(visible=True)),
         hovermode="closest",
         legend_title="Driver (click to toggle)",
-        meta={"f1ExplorerKind": "raceLapTime", "f1ExplorerDisplayRules": True},
+        meta=meta,
         margin=dict(l=60, r=20, t=60, b=50),
     )
     return fig
