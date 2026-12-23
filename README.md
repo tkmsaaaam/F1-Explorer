@@ -30,7 +30,7 @@ The repository is organized into the following components:
   call functions from
   this directory to generate plots.
 * **[segment_analysis.py](f1_explorer/visualizations/segment_analysis.py)**: Segment layouts, maps, and tables. Numerical metrics remain in segment_metrics.py.
-* **[templates/template.html](templates/template.html)**: Shared HTML layout and browser behavior for session reports.
+* **[templates/template.html](templates/template.html)**: Shared HTML layout for session reports; the browser runtime in [templates/report_runtime/](templates/report_runtime/) is inlined into each offline report.
 
 ### Live tracking
 
@@ -252,6 +252,47 @@ Weather charts use the UTC start of the timing stream (`session.t0_date`)
 plus each observation's elapsed `Time`. The stream can begin before the
 scheduled start. If its UTC origin is unavailable, the report omits the
 weather charts and explains why in the panel.
+
+#### Report navigation and reusable state
+
+A freshly loaded session also shows a **主要指標** panel with the fastest valid
+lap (driver, time and lap number), race winner when results are available,
+timed-lap count versus total laps, number of drivers, pit-in count, and best
+sector times. Deleted laps and invalid or missing times never contribute;
+laps with an unknown deletion flag are reported separately. The panel sits
+between the data-quality panel and the navigation, and is not counted as a
+figure card.
+
+A **同じ開催** bar links to other `report.html` files in the same event
+directory in session order (FP1–FP3, SQ, Sprint, Q, Race), with the current
+session marked `aria-current="page"`, plus `../../index.html` when present.
+Directory names are URL-encoded, so reports work offline with spaces in event
+names.
+
+Each plain table card has a sort selector (`並び替え`), an ascending/descending
+toggle, and a `CSV出力` button. Sorting handles numeric values, `m:ss.sss`
+times, text and missing markers (`—`, `---`, blank), keeping missing cells
+last; cell colors and rows stay aligned. CSV export uses UTF-8 with BOM and
+CRLF, strips HTML markup, and reflects the currently displayed columns and
+row order (including the Race/Sprint driver filter). Tabbed best-lap result
+cards keep their own Plotly menus instead of table controls.
+
+Selections are encoded in the URL fragment so a shared link restores the
+view. The format is
+`#<anchor>&drivers=<numbers>&lap=<label>&tab=<anchor>:<menu>:<button>&sort=<anchor>:<column>:<asc|desc>`:
+
+- `drivers`: comma-separated car numbers for R-02 and R-08 (`none` clears all;
+  omitted means all).
+- `lap`: button label for lap/sector menus (`ラップ`, `S1`, `Q1`, …); a label
+  such as `Q1` matches `Q1 · ラップ`.
+- `tab`: menu selection on a card, using its `figure-card` id, a zero-based
+  menu index, and a zero-based button index; repeatable.
+- `sort`: sorted column index and direction for one table card; repeatable.
+
+In-page anchor links preserve these parameters and `hashchange` reapplies
+them, so navigating within a report does not discard the selected cars or
+tabs. Fragment parameters are ignored when they do not match a control on the
+current page.
 
 To preview a selection of session reports under the GitHub Pages project path,
 start with an empty directory and rebuild the index there. Replace the example

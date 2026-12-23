@@ -13,7 +13,7 @@ A Python project that analyzes lap and telemetry data from FastF1 to generate ch
 - `analyze_*.py`, `compare.py`: Analysis entrypoints and orchestration.
 - `f1_explorer/`: Configuration, analysis state, constants, shared utilities, and segment boundary estimation.
 - `f1_explorer/visualizations/`: Metric calculations, charts, and report generation. Reuse existing helpers for shared styles and output handling.
-- `templates/template.html`: Shared HTML and browser behavior for session reports.
+- `templates/template.html`, `templates/report_runtime/`: Shared HTML and inlined browser runtime for session reports.
 - `live.py`, `track.py`, `tracker/`: Live data collection, analysis, and visualization.
 - `tests/`: Tests run with pytest. Preserve the existing unittest style where used.
 

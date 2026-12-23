@@ -10,6 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from f1_explorer.visualizations.report import SessionReport
+from tests.report_runtime_helpers import report_script as _report_script
 
 
 @pytest.mark.parametrize("axis_range,values", [([94.5, 79.5], [80, 90, 120]),
@@ -451,3 +452,5 @@ SCRIPT
 '''.replace("DRIVER_HEADER", header).replace("DRIVER_LABEL", label).replace("SCRIPT", script)
     result = subprocess.run(["node", "-"], input=harness, text=True, capture_output=True, timeout=15)
     assert result.returncode == 0, result.stderr
+
+

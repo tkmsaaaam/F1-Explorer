@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from datetime import datetime, timezone
 import json
 import re
 from pathlib import Path
@@ -10,6 +11,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
+import pandas as pd
 import plotly.graph_objects as go
 
 from f1_explorer.visualizations.domain.driver import Driver
@@ -587,6 +589,41 @@ class SessionReportTest(unittest.TestCase):
                     html = report.write().read_text()
                     css = "plotly-container table" if trace_type == "table" else "plotly-container"
                     self.assertIn(f'class="{css}" data-plotly-source=', html)
+
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_report_renders_summary_sibling_links_and_anchored_figures(self, _runtime) -> None:
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            event = root / "2026" / "1_Test GP"
+            current = event / "Race"
+            sibling = event / "Qualifying"
+            sibling.mkdir(parents=True)
+            (sibling / "report.html").write_text("sibling", encoding="utf-8")
+            laps = pd.DataFrame({
+                "DriverNumber": ["1"], "Driver": ["VER"], "LapNumber": [1],
+                "LapTime": pd.to_timedelta([90.0], unit="s"), "Deleted": [False],
+            })
+            session = SimpleNamespace(name="Race", event=SimpleNamespace(year=2026, RoundNumber=1), laps=laps)
+            report = SessionReport(session, current)
+            report.loaded_at = datetime.now(timezone.utc)
+            table = go.Figure(go.Table(header={"values": ["Lap"]}, cells={"values": [[1]]}))
+            report.register_plotly(table, current / "gap_ahead_table.png")
+            html = report.write(scan_existing=False).read_text()
+
+            self.assertNotIn("@@", html)
+            self.assertIn('<aside class="metrics" id="key-metrics"', html)
+            self.assertIn('<nav class="session-links"', html)
+            self.assertIn('<a href="../Qualifying/report.html">Q</a>', html)
+            self.assertIn('aria-current="page"', html)
+            self.assertIn('data-figure-anchor="race-gap-ahead-table"', html)
+
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_report_inlines_browser_runtime_without_external_scripts(self, _runtime) -> None:
+        with TemporaryDirectory() as temporary:
+            html = SessionReport(SimpleNamespace(name="Race"), Path(temporary)).write().read_text()
+        self.assertNotIn("<script src=", html)
+        self.assertNotIn("@@REPORT_JS@@", html)
+        self.assertIn("const parseFragment", html)
 
     def test_spec_sections_consume_declared_slots(self) -> None:
         sections = (

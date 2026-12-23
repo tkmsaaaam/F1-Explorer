@@ -41,10 +41,14 @@ def fastf1_identifier(year: int, code: str) -> str:
 
 
 def session_code(name: str) -> str | None:
-    normalized = str(name).strip().casefold()
+    """Resolve a session code, FastF1 name, alias, or space-less directory name."""
+
+    def normalize(value: str) -> str:
+        return "".join(value.strip().casefold().split())
+
+    normalized = normalize(str(name))
     for code, definition in SESSION_TABLE.items():
-        if normalized in (code.casefold(), definition.fastf1_name.casefold(),
-                          *(alias.casefold() for alias in definition.aliases)):
+        if normalized in {normalize(alias) for alias in (code, definition.fastf1_name, *definition.aliases)}:
             return code
     return None
 

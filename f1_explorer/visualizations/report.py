@@ -29,6 +29,8 @@ from f1_explorer.visualizations.report_layout import (
     render_spec_sections,
     spec_output_key,
 )
+from f1_explorer.visualizations.report_navigation import render_session_links
+from f1_explorer.visualizations.summary import render_summary
 
 
 _CURRENT_REPORT: ContextVar["SessionReport | None"] = ContextVar(
@@ -136,8 +138,17 @@ def _is_interactive_telemetry_path(relative_path: Path) -> bool:
 _TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "templates" / "template.html"
 
 
+def _report_runtime_js() -> str:
+    """Concatenate the browser runtime modules in declaration order."""
+
+    directory = _TEMPLATE_PATH.parent / "report_runtime"
+    return "\n".join(path.read_text(encoding="utf-8") for path in sorted(directory.glob("*.js")))
+
+
 def _render_template(**values: str) -> str:
     html = _TEMPLATE_PATH.read_text(encoding="utf-8")
+    if "@@REPORT_JS@@" in html:
+        values.setdefault("report_js", _report_runtime_js())
     # One pass keeps markers embedded in event names or figure JSON literal;
     # unknown markers stay literal instead of failing report generation.
     return re.sub(
@@ -191,7 +202,8 @@ def _render_card(item: ReportItem, heading: str, spec_anchor: str | None = None)
             body.append('<p><a href="#race-driver-filter">表示する車両を変更</a></p>')
         body.append(
             f'<div class="{classes}" data-plotly-source="{escape(data_id)}" '
-            f'data-report-section="{escape(item.section)}"{kind_attr}></div>'
+            f'data-report-section="{escape(item.section)}" '
+            f'data-figure-anchor="{escape(item.anchor)}"{kind_attr}></div>'
         )
         body.append(f'<script type="application/json" id="{escape(data_id)}">{safe_json}</script>')
     else:
@@ -424,6 +436,8 @@ class SessionReport:
             event_name=event_name,
             session_name=session_name,
             generated=generated,
+            session_links=render_session_links(target.parent, str(getattr(self.session, "name", ""))),
+            metrics=render_summary(self.session) if self.loaded_at is not None else "",
             quality=render_quality(self.session, items, self.loaded_at, self.separator_source,
                                    self.corrections, self.segment_reason) if self.loaded_at is not None else "",
             separator_note=f"<p>{escape(self.separator_note)}</p>" if self.separator_note else "",
