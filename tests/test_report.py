@@ -618,6 +618,33 @@ class SessionReportTest(unittest.TestCase):
             self.assertIn('data-figure-anchor="race-gap-ahead-table"', html)
 
     @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_race_pace_card_renders_evidence_details_and_r18_anchor(self, _runtime) -> None:
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            report = SessionReport(SimpleNamespace(name="Race"), root)
+            figure = go.Figure(go.Table(header={"values": ["車両"]}, cells={"values": [["VER (1)"]]}))
+            figure.update_layout(meta={
+                "f1ExplorerKind": "racePace",
+                "racePace": {
+                    "reference": {"number": 1, "name": "VER"},
+                    "traffic_threshold": 1.0,
+                    "windows": [{"variant": "補正なし", "compound": "SOFT",
+                                 "lap_range": [2, 10], "tyre_life_range": None}],
+                    "exclusions": [{"number": 2, "driver": "<NOR>", "lap": 1, "stint": 1,
+                                    "compound": "SOFT", "reasons": ["start"], "detail": ""}],
+                },
+            })
+            report.register_plotly(figure, root / "race_pace.png")
+            html = report.write(scan_existing=False).read_text()
+
+            self.assertIn('<span id="r-18"', html)
+            self.assertIn('[R-18] 車両・スティント・コンパウンド別のレースペース比較', html)
+            self.assertIn('<details class=\'race-pace-details\'>', html)
+            self.assertIn('スタート周（実ラップ1） [start]', html)
+            self.assertIn('&lt;NOR&gt;', html)
+            self.assertNotIn('<NOR>', html)
+
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
     def test_report_inlines_browser_runtime_without_external_scripts(self, _runtime) -> None:
         with TemporaryDirectory() as temporary:
             html = SessionReport(SimpleNamespace(name="Race"), Path(temporary)).write().read_text()

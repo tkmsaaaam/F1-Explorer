@@ -28,7 +28,7 @@ def _reason(session: Any, key: str) -> str:
             return f"観測時刻に対応する {column} がすべて欠測"
         if pd.isna(loaded_attribute(session, "t0_date")):
             return "観測時刻をUTCに変換する基準時刻がない"
-    if key in {"laptime by timing", "laptime by lap number", "laptime graph"}:
+    if key in {"laptime by timing", "laptime by lap number", "laptime graph", "race pace"}:
         laps = loaded_attribute(session, "laps")
         if not isinstance(laps, pd.DataFrame) or "LapTime" not in laps or laps["LapTime"].isna().all():
             return "有効なラップタイムがない"

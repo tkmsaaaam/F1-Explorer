@@ -161,3 +161,35 @@ const gap = addNode("gap", {
 })().catch(error => {console.error(error); process.exitCode = 1;});
 '''
     run_runtime(tmp_path, setup, body)
+
+
+def test_race_pace_variant_and_sort_are_restored_together(tmp_path: Path) -> None:
+    setup = r'''
+const header = ["車両", "中央値 [s]"];
+const first = [["VER (1)", "NOR (2)"], ["93.000", "90.000"]];
+const second = [["VER (1)", "NOR (2)"], ["93.000", "91.000"]];
+const pace = addNode("pace", {
+  data: [{type: "table", header: {values: header},
+          cells: {values: first, fill: {color: [["white", "white"], ["white", "white"]]}}}],
+  layout: {meta: {f1ExplorerKind: "racePace"}, updatemenus: [{buttons: [
+    {label: "条件A", method: "update", args: [{"cells.values": first}]},
+    {label: "条件B", method: "update", args: [{"cells.values": second}]},
+  ], active: 0}]},
+}, {figureAnchor: "race-pace"});
+'''
+    body = r'''
+(async () => {
+  intersect(pace);
+  await Promise.resolve();
+  assert.deepEqual(pace.data[0].cells.values[1], ["91.000", "93.000"]);
+  const controls = pace.parentNode.firstControl;
+  assert.equal(controls.children[0].children[0].value, "1");
+  let capturedBlob;
+  URL.createObjectURL = blob => {capturedBlob = blob; return "blob:test";};
+  URL.revokeObjectURL = () => {};
+  controls.children[2].click();
+  assert.match(csvLink.download, /^race-pace\.csv$/);
+  assert.match(await capturedBlob.text(), /NOR \(2\),91\.000/);
+})().catch(error => {console.error(error); process.exitCode = 1;});
+'''
+    run_runtime(tmp_path, setup, body, "#race-pace&sort=race-pace:1:asc&tab=race-pace:0:1")

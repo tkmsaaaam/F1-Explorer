@@ -162,6 +162,9 @@ RACE_SECTIONS = (
         ("track temp", "路面温度の推移"),
         ("wind speed", "風速の推移"),
     )),
+    LayoutSection("race-pace", "7. レースペース", _items(
+        ("race pace", "車両・スティント・コンパウンド別のレースペース比較"),
+    )),
 )
 
 

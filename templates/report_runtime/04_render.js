@@ -177,27 +177,35 @@
     };
     controlsByNode.set(node, control);
     if (table && !bestComparison) {
-      control.table = addTableControls(control);
+      const variantButtons = figureKind === "racePace" ?
+        (figure.layout.updatemenus?.[0]?.buttons || [])
+          .filter(button => Array.isArray(button?.args?.[0]?.["cells.values"])) : [];
+      control.table = addTableControls(control, variantButtons);
       if (node.dataset.figureKind === "raceLapTimeTable") control.applyDriver = control.table?.apply || null;
+      if (variantButtons.length) {
+        // Variant buttons already carry sorted cells; only keep the table base in sync.
+        control.onButton.push(({button}) => control.table.setVariant(button?.args?.[0]?.["cells.values"]));
+      }
     } else if (node.dataset.figureKind === "raceLapTime") {
       const driverNumbers = figure.layout.meta.driverNumbers;
       control.applyDriver = () => window.Plotly.restyle(node, {
         visible: driverNumbers.map(number => selected.has(number)),
       });
     }
-    node.on("plotly_buttonclicked", event => {
-      // Figure-specific handlers run for every click, including custom buttons
-      // that Plotly does not execute (execute: false).
-      for (const handler of control.onButton) handler(event);
-      const menus = control.menus();
-      const menuIndex = menus.findIndex(menu => menu === event?.menu);
-      const buttonIndex = menuIndex < 0 ? -1 : (menus[menuIndex].buttons || []).indexOf(event?.button);
-      if (buttonIndex >= 0) {
-        recordButtonClick(control, menuIndex, buttonIndex, menus[menuIndex].buttons[buttonIndex]);
-        writeFragment();
-      }
-    });
     window.Plotly.newPlot(node, figure.data || [], figure.layout || {}, {responsive: true, displaylogo: false, scrollZoom: trackMap}).then(() => {
+      // Plotly attaches its event methods during newPlot.
+      node.on("plotly_buttonclicked", event => {
+        // Figure-specific handlers run for every click, including custom buttons
+        // that Plotly does not execute (execute: false).
+        for (const handler of control.onButton) handler(event);
+        const menus = control.menus();
+        const menuIndex = menus.findIndex(menu => menu === event?.menu);
+        const buttonIndex = menuIndex < 0 ? -1 : (menus[menuIndex].buttons || []).indexOf(event?.button);
+        if (buttonIndex >= 0) {
+          recordButtonClick(control, menuIndex, buttonIndex, menus[menuIndex].buttons[buttonIndex]);
+          writeFragment();
+        }
+      });
       if (control.table) control.table.syncFromState();
       if (control.applyDriver) control.applyDriver();
       if (figureKind === "trackMapComparison") {

@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from f1_explorer.visualizations.report import SessionReport
-from tests.report_runtime_helpers import report_script as _report_script
+from tests.report_runtime_helpers import report_script as _report_script, run_runtime
 
 
 @pytest.mark.parametrize("axis_range,values", [([94.5, 79.5], [80, 90, 120]),
@@ -331,6 +331,61 @@ Promise.resolve().then(() => {
 """.replace("FIXTURE", figure.to_json()).replace("SCRIPT", script)
     result = subprocess.run(["node", "-"], input=harness, text=True, capture_output=True, timeout=15)
     assert result.returncode == 0, result.stderr
+
+
+def test_race_pace_menu_variants_keep_sorted_table_values(tmp_path):
+    """Switching alignment/traffic menus must not reset table sort state."""
+    setup = r'''
+const header = ["車両", "Stint", "コンパウンド", "採用周回数", "中央値 [s]", "ベスト [s]", "ばらつき (IQR [s])", "基準車との差 [s]"];
+const first = [
+  ["VER (1)", "NOR (2)"], ["1", "1"], ["SOFT", "SOFT"], ["2", "2"],
+  ["93.000", "90.000"], ["93.000", "90.000"], ["0.000", "0.000"], ["+3.000", "+0.000"],
+];
+const second = [
+  ["VER (1)", "NOR (2)"], ["1", "1"], ["SOFT", "SOFT"], ["1", "1"],
+  ["93.000", "91.000"], ["93.000", "91.000"], ["0.000", "0.000"], ["+2.000", "+0.000"],
+];
+const figure = {
+  data: [{type: "table", header: {values: header},
+          cells: {values: first, fill: {color: [["#fff","#fff"],["#fff","#fff"],["#fff","#fff"],["#fff","#fff"],["#fff","#fff"],["#fff","#fff"],["#fff","#fff"],["#fff","#fff"]]}}}],
+  layout: {
+    meta: {f1ExplorerKind: "racePace"},
+    updatemenus: [{buttons: [
+      {label: "条件A", method: "update", args: [{"cells.values": first}]},
+      {label: "条件B", method: "update", args: [{"cells.values": second}]},
+    ]}],
+  },
+};
+addNode("pace", figure);
+'''
+    body = r'''
+(async () => {
+  await Promise.resolve();
+  const node = nodes[0];
+  intersect(node);
+  await Promise.resolve();
+  const menu = node._fullLayout.updatemenus[0];
+  const controls = node.parentNode.firstControl;
+  const select = controls.children[0].children[0];
+  const click = index => {
+    const button = menu.buttons[index];
+    node.events.plotly_buttonclicked({menu, button});
+    window.Plotly.update(node, ...button.args);
+  };
+  click(1);
+  assert.deepEqual(node.data[0].cells.values, second);
+  select.value = "4";
+  select.change();
+  assert.deepEqual(node.data[0].cells.values[0], ["NOR (2)", "VER (1)"]);
+  assert.deepEqual(node.data[0].cells.values[4], ["91.000", "93.000"]);
+  click(0);
+  assert.deepEqual(node.data[0].cells.values[0], ["NOR (2)", "VER (1)"]);
+  assert.deepEqual(node.data[0].cells.values[4], ["90.000", "93.000"]);
+  // The button payload itself is kept sorted, so CSV export matches the view.
+  assert.deepEqual(menu.buttons[0].args[0]["cells.values"][4], ["90.000", "93.000"]);
+})().catch(error => {console.error(error); process.exitCode = 1;});
+'''
+    run_runtime(tmp_path, setup, body)
 
 
 @pytest.mark.parametrize("header, label", [("ALT", "#7 ALT"), ("#7", "#7")])

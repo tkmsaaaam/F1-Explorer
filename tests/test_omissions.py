@@ -33,10 +33,10 @@ def test_weather_reasons_use_only_timed_rows_and_preserve_reserved_slots():
         assert not any(line.startswith(("P-14", "P-15", "P-16", "P-18")) for line in missing)
 
 
-def test_race_missing_times_only_explain_the_two_time_charts():
+def test_race_missing_times_only_explain_the_time_charts():
     session = SimpleNamespace(name="Sprint", laps=pd.DataFrame({"LapTime": [None]}))
     reasons = figure_omissions(session, [])
-    assert [line[:4] for line in reasons if "有効なラップタイムがない" in line] == ["R-02", "R-07"]
+    assert [line[:4] for line in reasons if "有効なラップタイムがない" in line] == ["R-02", "R-07", "R-18"]
 
 
 def test_untimed_laps_explain_both_run_history_omissions():

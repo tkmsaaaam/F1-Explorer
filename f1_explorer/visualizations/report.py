@@ -21,6 +21,7 @@ from typing import Any, Iterable
 
 from f1_explorer.visualizations.long_run_report import selection_details
 from f1_explorer.visualizations.quality import render_quality
+from f1_explorer.visualizations.race_pace_report import pace_details
 from f1_explorer.visualizations.report_layout import (
     LONG_RUN_KEY,
     card_heading_html,
@@ -36,6 +37,14 @@ from f1_explorer.visualizations.summary import render_summary
 _CURRENT_REPORT: ContextVar["SessionReport | None"] = ContextVar(
     "f1_explorer_current_report", default=None
 )
+
+_DETAIL_RENDERERS = {
+    "longRunSelection": lambda meta: (
+        selection_details(meta["longRunSelection"])
+        if isinstance(meta.get("longRunSelection"), list) else ""
+    ),
+    "racePace": pace_details,
+}
 
 _SECTION_ORDER = (
     "Summary",
@@ -192,10 +201,9 @@ def _render_card(item: ReportItem, heading: str, spec_anchor: str | None = None)
             body.append('''<div class="r02-rules"><strong>マーカーの見方</strong><table><thead><tr><th>ラップ開始時の状況</th><th>クリーンラップ</th><th>非クリーンラップ</th></tr></thead><tbody><tr><th>前走車とのギャップが2.000秒以内</th><td><span class="r02-swatch r02-close-clean"></span>白塗り＋チームカラー枠</td><td><span class="r02-swatch r02-close-unclean"></span>白塗り＋細い黒枠</td></tr><tr><th>2.000秒超またはギャップ不明</th><td><span class="r02-swatch r02-normal-clean"></span>チームカラー塗り</td><td><span class="r02-swatch r02-normal-unclean"></span>チームカラー塗り＋細い黒枠</td></tr></tbody></table><p>前走車は順位ではなく、ラップ開始時点で直前にコントロールラインを通過した車です。非クリーンラップにはSC・VSC・黄旗、ピットイン／アウト、計測精度不足などを含みます。判定はラップ開始時点を基準とし、ラップ途中で追いついたケースは含みません。</p></div>''')
         if figure_kind in ("qualifyingSpeed", "practiceSpeed"):
             body.append('''<div class="speed-rules"><strong>速度ラベルの見方</strong><p>太字は、計測地点で前走車が0秒超〜2.000秒以内にいたことを示します。スリップストリームによる速度向上の可能性を示すもので、因果関係を確定するものではありません。<code>SpeedST</code>はFastF1のデータに正確な計測位置・時刻がないため、太字判定の対象外です。Q-02の「トウあり」は太字、「トウなし」は通常表示です。ギャップ不明時も通常表示です。</p></div>''')
-        if figure_kind == "longRunSelection":
-            records = meta.get("longRunSelection")
-            if isinstance(records, list):
-                body.append(selection_details(records))
+        detail_renderer = _DETAIL_RENDERERS.get(figure_kind or "")
+        if detail_renderer:
+            body.append(detail_renderer(meta))
         kind_attr = ""
         if figure_kind in ("raceLapTime", "raceLapTimeTable") and meta.get("driverNumbers"):
             kind_attr = f' data-figure-kind="{figure_kind}"'

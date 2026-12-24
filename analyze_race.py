@@ -6,7 +6,7 @@ import fastf1
 from opentelemetry import trace
 
 from f1_explorer import config as config_module
-from f1_explorer.visualizations import run_volume, weather, race
+from f1_explorer.visualizations import race, race_pace, run_volume, weather
 from f1_explorer.session_pipeline import run_session
 from f1_explorer.sessions import session_start_at
 
@@ -35,6 +35,7 @@ def _figures(session, config, log, output_dir) -> tuple[Path, ...]:
 
     path = str(output_dir)
     race.execute(session, log, path, path, None, None, None)
+    race_pace.execute(session, log, path)
 
     weather.execute(session, log, path)
     return (Path(path) / "timestamp.txt", Path(path) / "race_control.txt",

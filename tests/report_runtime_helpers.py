@@ -77,7 +77,11 @@ global.window = {
       [trace.cells.fill.color] = update["cells.fill.color"];
       return Promise.resolve();
     },
-    update(node, ...args) {updates.push([node, ...args]); return Promise.resolve();},
+    update(node, ...args) {
+      updates.push([node, ...args]);
+      if (args[0]?.["cells.values"]) node.data[0].cells.values = args[0]["cells.values"].map(c => c.slice());
+      return Promise.resolve();
+    },
     relayout(node, update) {updates.push([node, update]); return Promise.resolve();},
   },
 };
@@ -88,7 +92,7 @@ global.IntersectionObserver = window.IntersectionObserver = class {
 global.setTimeout = () => 1;
 const addNode = (key, figure, extra = {}) => {
   const node = {dataset: {plotlySource: key, figureKind: figure.layout.meta?.f1ExplorerKind,
-                          figureAnchor: key, ...extra}, on() {},
+                          figureAnchor: key, ...extra}, events: {}, on(name, fn) {this.events[name] = fn;},
                 parentNode: {insertBefore(el) {this.firstControl = el;}}};
   figures[key] = figure;
   nodes.push(node);

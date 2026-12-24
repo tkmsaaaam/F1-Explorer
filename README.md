@@ -216,8 +216,23 @@ only their lap time still appear in position and gap charts, and laps without
 a session-elapsed time or position provide no gap value (`---` in the tables,
 line gaps in the graphs).
 
-When every Race or Sprint lap time is missing, the report omits R-02 and R-07.
-Other charts and race logs continue, and the incomplete output is ineligible for reuse.
+When every Race or Sprint lap time is missing, the report omits R-02, R-07,
+and R-18. Other charts and race logs continue, and the incomplete output is
+ineligible for reuse.
+
+R-18 compares race pace for each driver, stint, and compound using adopted lap
+count, median, best, interquartile range (IQR), and the median difference from
+the race winner on the same compound and comparison conditions. A positive
+difference means slower than the reference car. Start lap, pit in/out, deleted
+and inaccurate laps, SC/VSC, red and yellow flags, other non-green track
+statuses, and missing values are excluded with their reasons recorded in the
+card's collapsible evidence. By default the card aligns lap numbers (drivers
+covering at least half the recorded lap distance) and tyre life (stints with
+three or more candidate laps on the same compound). A dropdown switches between
+three alignment levels and optional traffic exclusion, where a lap is flagged
+when its same-lap crossing gap to the car ahead is under 1.000 seconds. Sort and
+CSV export follow the selected variant. Fuel, track evolution, and weather are
+not corrected, so these figures are not a pure tyre-degradation measurement.
 
 Session analyses write independent offline reports to
 `reports/<year>/<round>_<location>/<session>/report.html`. Open

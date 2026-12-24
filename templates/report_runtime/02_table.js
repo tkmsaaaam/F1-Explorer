@@ -50,7 +50,9 @@
   });
 
   // Plain tables get column sorting and CSV export of the currently visible rows/columns.
-  const addTableControls = control => {
+  // Variant buttons supply alternate cell columns; their payloads are refreshed
+  // when sorting changes so Plotly's own menu updates stay in sync with sorting/CSV.
+  const addTableControls = (control, variantButtons = []) => {
     const {node, figure, anchor, raceBase} = control;
     const meta = figure.layout?.meta || {};
     const isRaceTable = meta.f1ExplorerKind === "raceLapTimeTable";
@@ -71,9 +73,20 @@
     const displayedColumns = index => isRaceTable ?
       [0, ...driverNumbers.map((number, i) => selected.has(number) ? i + 1 : -1).filter(i => i >= 0)] :
       base[index].header.map((_, i) => i);
-    const displayedRows = index => sortState.column >= 0 && sortState.column < base[index].header.length ?
-      sortRows(base[index].values, sortState.column, sortState.dir) :
-      (base[index].values[0] || []).map((_, row) => row);
+    const variantColumns = variantButtons.map(button =>
+      button?.args?.[0]?.["cells.values"]?.map(column => column.slice()) || null);
+    const displayedRows = (index, columns = base[index].values) =>
+      sortState.column >= 0 && sortState.column < base[index].header.length ?
+        sortRows(columns, sortState.column, sortState.dir) :
+        (columns[0] || []).map((_, row) => row);
+    const refreshVariants = () => {
+      variantButtons.forEach((button, index) => {
+        if (!variantColumns[index]) return;
+        const source = variantColumns[index];
+        const view = projectTable({...base[0], values: source}, displayedColumns(0), displayedRows(0, source));
+        button.args[0]["cells.values"] = view.values;
+      });
+    };
     const apply = () => {
       const merged = {"header.values": [], "cells.values": [], "cells.fill.color": []};
       for (let index = 0; index < base.length; index++) {
@@ -93,7 +106,10 @@
       if (column < 0) state.sorts.delete(anchor);
       else state.sorts.set(anchor, {column, dir});
       if (write) writeFragment();
-      if (applyNow) apply();
+      if (applyNow) {
+        refreshVariants();
+        apply();
+      }
     };
     const syncFromState = () => {
       const saved = state.sorts.get(anchor);
@@ -147,7 +163,12 @@
       });
       downloadCsv(`${anchor || node.dataset.plotlySource || "table"}.csv`, lines.join("\r\n"));
     });
+    const setVariant = values => {
+      if (!Array.isArray(values) || !values.every(Array.isArray)) return false;
+      base[0].values = values.map(column => column.slice());
+      return true;
+    };
     controls.append(label, direction, exportButton);
     node.parentNode?.insertBefore(controls, node);
-    return {apply, syncFromState};
+    return {apply, syncFromState, setVariant};
   };
