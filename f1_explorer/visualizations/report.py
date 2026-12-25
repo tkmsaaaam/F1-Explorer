@@ -22,6 +22,7 @@ from typing import Any, Iterable
 from f1_explorer.visualizations.long_run_report import selection_details
 from f1_explorer.visualizations.quality import render_quality
 from f1_explorer.visualizations.race_pace_report import pace_details
+from f1_explorer.visualizations.race_pair_gap_report import pair_gap_details
 from f1_explorer.visualizations.report_layout import (
     LONG_RUN_KEY,
     card_heading_html,
@@ -44,6 +45,7 @@ _DETAIL_RENDERERS = {
         if isinstance(meta.get("longRunSelection"), list) else ""
     ),
     "racePace": pace_details,
+    "pairGap": pair_gap_details,
 }
 
 _SECTION_ORDER = (

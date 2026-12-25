@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests.report_runtime_helpers import run_runtime
+from tests.report_runtime_helpers import pair_gap_figure_json, run_runtime
 
 
 def test_anchorless_fragment_and_anchor_navigation(tmp_path: Path) -> None:
@@ -193,3 +193,22 @@ const pace = addNode("pace", {
 })().catch(error => {console.error(error); process.exitCode = 1;});
 '''
     run_runtime(tmp_path, setup, body, "#race-pace&sort=race-pace:1:asc&tab=race-pace:0:1")
+
+
+def test_race_pace_pair_selection_and_missing_reason_restore_from_fragment(tmp_path: Path) -> None:
+    setup = "const figure = " + pair_gap_figure_json() + ";\naddNode('pair', figure, {figureAnchor: 'pair-gap'});"
+    body = r'''
+(async () => {
+  await Promise.resolve();
+  const node = nodes[0];
+  intersect(node);
+  await Promise.resolve();
+  assert.deepEqual(node.data[0].y, [5, 5, 5, null]);
+  assert.deepEqual(node.data[6].x, [4]);
+  assert.deepEqual(node.data[6].customdata, [["missing_own_record"]]);
+  const applied = updates.filter(([target, , layout]) =>
+    target === node && layout["updatemenus[0].active"] === 2 && layout["updatemenus[1].active"] === 0);
+  assert.ok(applied.length >= 1);
+})().catch(error => {console.error(error); process.exitCode = 1;});
+'''
+    run_runtime(tmp_path, setup, body, "#pair-gap&tab=pair-gap:0:2&tab=pair-gap:1:0")

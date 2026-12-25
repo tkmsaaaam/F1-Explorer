@@ -165,6 +165,9 @@ RACE_SECTIONS = (
     LayoutSection("race-pace", "7. レースペース", _items(
         ("race pace", "車両・スティント・コンパウンド別のレースペース比較"),
     )),
+    LayoutSection("pair-gap", "8. 2台間のギャップとイベント", _items(
+        ("pair gap", "任意の2台間のギャップとイベント"),
+    )),
 )
 
 

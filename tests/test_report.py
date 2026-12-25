@@ -645,6 +645,31 @@ class SessionReportTest(unittest.TestCase):
             self.assertNotIn('<NOR>', html)
 
     @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
+    def test_pair_gap_card_renders_r19_anchor_and_escaped_details(self, _runtime) -> None:
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            report = SessionReport(SimpleNamespace(name="Race"), root)
+            figure = go.Figure(go.Scatter(x=[1, 2], y=[-1.0, -2.0], mode="lines"))
+            figure.update_layout(meta={
+                "f1ExplorerKind": "pairGap",
+                "pairGap": {
+                    "driverLabels": ["VER (1)", "NOR (2)"],
+                    "initialA": 1, "initialB": 2,
+                    "statusSpans": [{"kind": "safety_car", "start": 2, "end": 3}],
+                    "events": {"1-2": [{"lap": 2, "kind": "penalty", "driver": 1,
+                                        "detail": "5 SECOND PENALTY <CAR 1>"}]},
+                },
+            })
+            report.register_plotly(figure, root / "pair_gap.png")
+            html = report.write(scan_existing=False).read_text()
+
+            self.assertIn('<span id="r-19"', html)
+            self.assertIn('[R-19] 任意の2台間のギャップとイベント', html)
+            self.assertIn('<details class=\'pair-gap-details\'>', html)
+            self.assertIn('5 SECOND PENALTY &lt;CAR 1&gt;', html)
+            self.assertNotIn('5 SECOND PENALTY <CAR 1>', html)
+
+    @patch("f1_explorer.visualizations.report._plotly_js", return_value="")
     def test_report_inlines_browser_runtime_without_external_scripts(self, _runtime) -> None:
         with TemporaryDirectory() as temporary:
             html = SessionReport(SimpleNamespace(name="Race"), Path(temporary)).write().read_text()

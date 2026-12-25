@@ -5,6 +5,7 @@ from typing import Any
 import pandas as pd
 
 from f1_explorer.session_quality import loaded_attribute
+from f1_explorer.visualizations.race_metrics import has_timed_pair
 from f1_explorer.visualizations.report_layout import (
     LONG_RUN_KEY, WEEKEND_TYRES_KEY, layout_for_session, numbered_sections,
 )
@@ -28,6 +29,8 @@ def _reason(session: Any, key: str) -> str:
             return f"観測時刻に対応する {column} がすべて欠測"
         if pd.isna(loaded_attribute(session, "t0_date")):
             return "観測時刻をUTCに変換する基準時刻がない"
+    if key == "pair gap" and not has_timed_pair(loaded_attribute(session, "laps")):
+        return "有効な通過時刻がない"
     if key in {"laptime by timing", "laptime by lap number", "laptime graph", "race pace"}:
         laps = loaded_attribute(session, "laps")
         if not isinstance(laps, pd.DataFrame) or "LapTime" not in laps or laps["LapTime"].isna().all():

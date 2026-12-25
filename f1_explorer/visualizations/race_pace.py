@@ -21,7 +21,9 @@ from opentelemetry import trace
 from f1_explorer.scalars import as_float, as_int, as_seconds, positive_integer
 from f1_explorer.visualizations.output import WarningLoggerLike, resolve_output_dir, save_plotly
 from f1_explorer.visualizations.race import make_driver_laps_set
-from f1_explorer.visualizations.race_metrics import GapObservation, GapObservationsByDriver, gap_observations_all
+from f1_explorer.visualizations.race_metrics import (
+    GapObservation, GapObservationsByDriver, gap_observations_all, status_reasons,
+)
 from f1_explorer.visualizations.session_order import driver_order, driver_sort_key
 
 tracer = trace.get_tracer(__name__)
@@ -158,35 +160,6 @@ def _optional_lap_time(value: object) -> float | None:
     return number if isfinite(number) and number > 0 else None
 
 
-def _status_reasons(value: object) -> tuple[str, ...]:
-    """Translate FastF1's concatenated TrackStatus digits into flag reasons.
-
-    FastF1 stores the statuses seen during a lap as digits such as ``1``,
-    ``12`` (Yellow then AllClear), or ``671`` (VSC ending, VSC, AllClear).
-    Only a pure ``1``/``1.0`` lap is green running.
-    """
-    if value is None or pandas.isna(value):
-        return ()
-    text = str(value).strip()
-    if text in {"1", "1.0"}:
-        return ()
-    codes = {char for char in text if char.isdigit()}
-    if not codes:
-        return ("track_status",)
-    reasons: list[str] = []
-    if codes & {"3", "5"}:
-        reasons.append("red_flag")
-    if "4" in codes:
-        reasons.append("safety_car")
-    if codes & {"6", "7"}:
-        reasons.append("virtual_safety_car")
-    if "2" in codes:
-        reasons.append("yellow_flag")
-    if codes - {"1", "2", "3", "4", "5", "6", "7"}:
-        reasons.append("track_status")
-    return tuple(reasons) or ("track_status",)
-
-
 def classify_lap(row: pandas.Series) -> PaceLap | None:
     """Classify one FastF1 lap row, preserving every exclusion reason."""
     driver_number = positive_integer(row.get("DriverNumber"))
@@ -210,7 +183,7 @@ def classify_lap(row: pandas.Series) -> PaceLap | None:
         reasons.append("deleted")
     if _present_and_false(row.get("IsAccurate")):
         reasons.append("inaccurate")
-    reasons.extend(_status_reasons(row.get("TrackStatus")))
+    reasons.extend(status_reasons(row.get("TrackStatus")))
 
     return PaceLap(
         driver_number=driver_number,

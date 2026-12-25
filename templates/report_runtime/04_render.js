@@ -252,6 +252,7 @@
           window.Plotly.update(node, traces, axis);
         });
       }
+      if (figureKind === "pairGap") addPairGapControls(control);
       control.restoreMenus();
       if (lineChart && allYValues.length >= 2) {
         const domainLow = Math.min(...allYValues);
@@ -283,9 +284,16 @@
         node.on("plotly_relayout", () => {
           const range = node._fullLayout.yaxis.range;
           const low = Math.min(...range), high = Math.max(...range);
+          // Recompute bounds from current data so switching pairs also shrinks
+          // the sliders, while keeping manual range changes inside their bounds.
+          const values = (node.data || []).flatMap(trace => Array.isArray(trace.y) ? trace.y : [])
+            .filter(value => typeof value === "number" && Number.isFinite(value));
+          const dataLow = values.length ? Math.min(...values) : low;
+          const dataHigh = values.length ? Math.max(...values) : high;
+          const padding = values.length ? (dataHigh - dataLow || Math.max(Math.abs(dataHigh), 1)) * 0.02 : 0;
           sliders.forEach((slider) => {
-            slider.min = Math.min(minimum, low);
-            slider.max = Math.max(maximum, high);
+            slider.min = Math.min(low, dataLow - padding);
+            slider.max = Math.max(high, dataHigh + padding);
           });
           sliders[0].value = low;
           sliders[1].value = high;

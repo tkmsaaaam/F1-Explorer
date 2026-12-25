@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from f1_explorer.visualizations.report import SessionReport
-from tests.report_runtime_helpers import report_script as _report_script, run_runtime
+from tests.report_runtime_helpers import pair_gap_figure_json, report_script as _report_script, run_runtime
 
 
 @pytest.mark.parametrize("axis_range,values", [([94.5, 79.5], [80, 90, 120]),
@@ -369,7 +369,7 @@ addNode("pace", figure);
   const select = controls.children[0].children[0];
   const click = index => {
     const button = menu.buttons[index];
-    node.events.plotly_buttonclicked({menu, button});
+    node.emit("plotly_buttonclicked", {menu, button});
     window.Plotly.update(node, ...button.args);
   };
   click(1);
@@ -383,6 +383,60 @@ addNode("pace", figure);
   assert.deepEqual(node.data[0].cells.values[4], ["90.000", "93.000"]);
   // The button payload itself is kept sorted, so CSV export matches the view.
   assert.deepEqual(menu.buttons[0].args[0]["cells.values"][4], ["90.000", "93.000"]);
+})().catch(error => {console.error(error); process.exitCode = 1;});
+'''
+    run_runtime(tmp_path, setup, body)
+
+
+def test_pair_gap_menus_update_signed_gap_events_and_missing_reasons(tmp_path):
+    setup = "const figure = " + pair_gap_figure_json() + ";\naddNode('pair', figure);"
+    body = r'''
+(async () => {
+  await Promise.resolve();
+  const node = nodes[0];
+  intersect(node);
+  await Promise.resolve();
+  const menus = node._fullLayout.updatemenus;
+  const click = (menuIndex, buttonIndex) => {
+    const menu = menus[menuIndex];
+    node.emit("plotly_buttonclicked", {menu, button: menu.buttons[buttonIndex]});
+  };
+  assert.deepEqual(node.data[0].y, [-1, -1, -1, -1]);
+  assert.deepEqual(node.data[1].x, [2, 3]);  // pit markers for VER
+  assert.deepEqual(node.data[6].x, []);
+
+  click(1, 2);  // B = LEC (3)
+  assert.equal(node.data[0].name, "VER (1) − LEC (3)");
+  assert.deepEqual(node.data[0].y, [-5, -5, -5, null]);
+  assert.deepEqual(node.data[6].x, [4]);
+  assert.deepEqual(node.data[6].customdata, [["missing_comparison"]]);
+  assert.match(location.hash, /tab=pair:1:2/);
+  // Missing/zero-y event markers stay on axis after switching pairs.
+  assert.ok(updates.some(([target, , layout]) => target === node &&
+    layout["yaxis.range"] && layout["yaxis.range"][0] <= 0 && layout["yaxis.range"][1] >= 0));
+
+  // Choosing A = LEC while B = LEC auto-swaps B back to VER (1).
+  click(0, 2);
+  assert.equal(node.data[0].name, "LEC (3) − VER (1)");
+  assert.deepEqual(node.data[0].y, [5, 5, 5, null]);
+  assert.deepEqual(node.data[6].x, [4]);
+  assert.deepEqual(node.data[6].customdata, [["missing_own_record"]]);
+  assert.match(location.hash, /tab=pair:0:2/);
+  assert.match(location.hash, /tab=pair:1:0/);
+  const applied = updates.filter(([target, , layout]) =>
+    target === node && layout["title.text"] && layout["updatemenus[1].active"] === 0);
+  assert.ok(applied.length >= 1);
+
+  // Cloned menu/button objects are still identified by self-describing button args.
+  const clonedMenu = {x: menus[1].x, buttons: menus[1].buttons.map(button => ({label: button.label, args: button.args}))};
+  node.emit("plotly_buttonclicked", {menu: clonedMenu, button: clonedMenu.buttons[1], active: 1});
+  assert.equal(node.data[0].name, "LEC (3) − NOR (2)");
+  assert.deepEqual(node.data[0].y, [4, 4, 4, null]);
+  assert.match(location.hash, /tab=pair:1:1/);
+  // Y-range sliders follow the selected pair's bounds instead of keeping stale limits.
+  const inputs = node.parentNode.firstControl.querySelectorAll("input");
+  assert.ok(Number(inputs[0].min) >= -0.5 && Number(inputs[1].max) <= 4.5,
+    `slider bounds ${inputs[0].min}..${inputs[1].max}`);
 })().catch(error => {console.error(error); process.exitCode = 1;});
 '''
     run_runtime(tmp_path, setup, body)

@@ -217,8 +217,9 @@ a session-elapsed time or position provide no gap value (`---` in the tables,
 line gaps in the graphs).
 
 When every Race or Sprint lap time is missing, the report omits R-02, R-07,
-and R-18. Other charts and race logs continue, and the incomplete output is
-ineligible for reuse.
+and R-18; R-19 is omitted when fewer than two cars have valid crossing times
+(`Laps.Time`). Other charts and race logs continue, and the incomplete output
+is ineligible for reuse.
 
 R-18 compares race pace for each driver, stint, and compound using adopted lap
 count, median, best, interquartile range (IQR), and the median difference from
@@ -233,6 +234,20 @@ three alignment levels and optional traffic exclusion, where a lap is flagged
 when its same-lap crossing gap to the car ahead is under 1.000 seconds. Sort and
 CSV export follow the selected variant. Fuel, track evolution, and weather are
 not corrected, so these figures are not a pure tyre-degradation measurement.
+
+R-19 plots the same-lap crossing-time difference (`A−B` in seconds) between
+any two cars selected from two dropdowns, initially the first two drivers in
+official result order. A positive value means A crossed that lap later than B;
+a negative value means A was ahead. It uses the same `GapObservation` basis as
+R-03–06, not the on-track distance or official live gap, and keeps missing
+timestamps as labelled gaps rather than zeros. Pit stops, tyre changes,
+steward penalties (imposed and served), and running-position reversals are
+overlaid as distinct markers; session-wide red flags, safety cars, and virtual
+safety cars appear as shaded lap bands. The collapsible note lists the symbol
+legend, missing-reason codes, flag spans, and events for the initially selected
+pair. Selecting the same car in both menus swaps the other menu to a different
+car, updates the Y-axis range and slider to the selected pair, and restores both
+selections from the URL fragment's `tab` entries.
 
 Session analyses write independent offline reports to
 `reports/<year>/<round>_<location>/<session>/report.html`. Open

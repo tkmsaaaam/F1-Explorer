@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from math import isfinite
 from typing import TypeAlias
 
+import pandas
+
 from f1_explorer.visualizations.domain.driver_laps import DriverLaps
 from f1_explorer.visualizations.domain.lap import Lap
 
@@ -154,6 +156,96 @@ def gap_observations_all(all_drivers: Sequence[DriverLaps],
             for driver in all_drivers}
 
 
+def status_reasons(value: object) -> tuple[str, ...]:
+    """Translate FastF1's concatenated TrackStatus digits into flag reasons.
+
+    FastF1 stores the statuses seen during a lap as digits such as ``1``,
+    ``12`` (Yellow then AllClear), or ``671`` (VSC ending, VSC, AllClear).
+    Only a pure ``1``/``1.0`` lap is green running.
+    """
+    if value is None:
+        return ()
+    try:
+        if pandas.isna(value):
+            return ()
+    except (TypeError, ValueError):
+        return ()
+    text = str(value).strip()
+    if text in {"1", "1.0"}:
+        return ()
+    codes = {char for char in text if char.isdigit()}
+    if not codes:
+        return ("track_status",)
+    reasons: list[str] = []
+    if codes & {"3", "5"}:
+        reasons.append("red_flag")
+    if "4" in codes:
+        reasons.append("safety_car")
+    if codes & {"6", "7"}:
+        reasons.append("virtual_safety_car")
+    if "2" in codes:
+        reasons.append("yellow_flag")
+    if codes - {"1", "2", "3", "4", "5", "6", "7"}:
+        reasons.append("track_status")
+    return tuple(reasons) or ("track_status",)
+
+
+def pair_gap_observations(driver_a: DriverLaps, driver_b: DriverLaps) -> list[GapObservation]:
+    """Same-lap crossing difference ``A - B`` in seconds for any two drivers.
+
+    A positive value means A crossed that lap's line later than B.  Unlike
+    R-03..06, a negative difference is a valid result rather than an error:
+    it means A was ahead at that lap's crossing.  Missing timestamps are
+    reported with a reason and never filled with zero or interpolated values.
+    """
+    max_lap = max(
+        max(driver_a.laps, default=0),
+        max(driver_b.laps, default=0),
+    )
+    result: list[GapObservation] = []
+    for number in range(1, max_lap + 1):
+        own = driver_a.laps.get(number)
+        other = driver_b.laps.get(number)
+        comparison: int | None = None
+        if own is None or own.at is None:
+            reason = "missing_own_record"
+            seconds = None
+        elif other is None:
+            reason = "missing_comparison"
+            seconds = None
+        elif other.at is None:
+            reason = "missing_comparison_time"
+            seconds = None
+        else:
+            delta = (own.at - other.at).total_seconds()
+            if isfinite(delta):
+                seconds, reason, comparison = delta, None, driver_b.driver.number
+            else:
+                seconds, reason = None, "invalid_time_order"
+        result.append(GapObservation(number, seconds, comparison, reason))
+    return result
+
+
+def has_timed_pair(laps: pandas.DataFrame) -> bool:
+    """Return whether at least two drivers have a valid crossing time.
+
+    This is the shared omission/skip predicate for the any-two-car gap card;
+    a crossing time is ``Laps.Time``, not ``LapTime``.
+    """
+    if not isinstance(laps, pandas.DataFrame) or "Time" not in laps:
+        return False
+    timed = laps.loc[laps["Time"].notna()]
+    if "DriverNumber" in timed:
+        return timed["DriverNumber"].nunique(dropna=True) >= 2
+    # Synthetic frames may omit driver numbers; require two timed records.
+    return len(timed) >= 2
+
+
+def has_timed_drivers(driver_laps: Iterable[DriverLaps]) -> bool:
+    """Return whether at least two domain drivers have a crossing time."""
+    return sum(any(lap.at is not None for lap in dl.laps.values()) for dl in driver_laps) >= 2
+
+
 __all__ = [
     "GapObservation",
     "GapObservationsByDriver",
@@ -163,8 +255,12 @@ __all__ = [
     "TimestampByLap",
     "gap_observations",
     "gap_observations_all",
+    "has_timed_drivers",
+    "has_timed_pair",
     "inclusive_lap_span",
     "lap_times_by_position",
+    "pair_gap_observations",
+    "status_reasons",
     "top_time_map",
 ]
 

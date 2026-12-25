@@ -37,6 +37,26 @@ def test_race_missing_times_only_explain_the_time_charts():
     session = SimpleNamespace(name="Sprint", laps=pd.DataFrame({"LapTime": [None]}))
     reasons = figure_omissions(session, [])
     assert [line[:4] for line in reasons if "有効なラップタイムがない" in line] == ["R-02", "R-07", "R-18"]
+    assert any(line.startswith("R-19") and "有効な通過時刻がない" in line for line in reasons)
+
+
+def test_pair_gap_omission_uses_crossing_times_not_lap_times():
+    session = SimpleNamespace(name="Race", laps=pd.DataFrame({
+        "LapTime": [None, None],
+        "Time": [pd.Timedelta(seconds=100), pd.Timedelta(seconds=102)],
+    }))
+    reasons = figure_omissions(session, [])
+    assert not any(line.startswith("R-19") and "有効な通過時刻がない" in line for line in reasons)
+    assert not any(line.startswith("R-19") and "有効なラップタイムがない" in line for line in reasons)
+    untimed = SimpleNamespace(name="Race", laps=pd.DataFrame({"LapTime": [90.0], "Time": [None]}))
+    assert any(line.startswith("R-19") and "有効な通過時刻がない" in line
+               for line in figure_omissions(untimed, []))
+    single_driver = SimpleNamespace(name="Race", laps=pd.DataFrame({
+        "DriverNumber": ["1", "2"],
+        "Time": [pd.Timedelta(seconds=100), None],
+    }))
+    assert any(line.startswith("R-19") and "有効な通過時刻がない" in line
+               for line in figure_omissions(single_driver, []))
 
 
 def test_untimed_laps_explain_both_run_history_omissions():
