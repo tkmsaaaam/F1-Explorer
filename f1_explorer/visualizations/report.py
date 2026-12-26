@@ -33,6 +33,7 @@ from f1_explorer.visualizations.report_layout import (
 )
 from f1_explorer.visualizations.report_navigation import render_session_links
 from f1_explorer.visualizations.summary import render_summary
+from f1_explorer.visualizations.tire_pace_trend_report import trend_details
 
 
 _CURRENT_REPORT: ContextVar["SessionReport | None"] = ContextVar(
@@ -46,6 +47,7 @@ _DETAIL_RENDERERS = {
     ),
     "racePace": pace_details,
     "pairGap": pair_gap_details,
+    "tirePaceTrend": trend_details,
 }
 
 _SECTION_ORDER = (

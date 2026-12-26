@@ -388,6 +388,60 @@ addNode("pace", figure);
     run_runtime(tmp_path, setup, body)
 
 
+def test_tire_pace_trend_variant_menu_keeps_sorted_table_values(tmp_path):
+    header = ["車両", "Stint", "コンパウンド", "実ラップ範囲", "標本数", "傾き [s/lap]", "95%信頼区間 [s/lap]", "除外周数"]
+    first = [["VER (1)"], ["1"], ["SOFT"], ["2–6"], ["5"], ["+0.100"], ["[+0.080, +0.120]"], ["1"]]
+    second = [["VER (1)"], ["1"], ["SOFT"], ["2–6"], ["4"], ["+0.085"], ["[+0.070, +0.100]"], ["2"]]
+    setup = r'''
+const header = HEADER_JSON;
+const first = FIRST_JSON;
+const second = SECOND_JSON;
+const figure = {
+  data: [{type: "table", header: {values: header},
+          cells: {values: first, fill: {color: [["white"]]}}}],
+  layout: {
+    meta: {f1ExplorerKind: "tirePaceTrend"},
+    updatemenus: [{buttons: [
+      {label: "基本除外のみ", method: "update", args: [{"cells.values": first}]},
+      {label: "基本除外＋トラフィック推定除外", method: "update", args: [{"cells.values": second}]},
+    ], active: 0}],
+  },
+};
+addNode("trend", figure, {figureAnchor: "r-20"});
+'''
+    setup = (setup.replace("HEADER_JSON", json.dumps(header, ensure_ascii=False))
+                  .replace("FIRST_JSON", json.dumps(first, ensure_ascii=False))
+                  .replace("SECOND_JSON", json.dumps(second, ensure_ascii=False)))
+    body = r'''
+(async () => {
+  await Promise.resolve();
+  const node = nodes[0];
+  intersect(node);
+  await Promise.resolve();
+  const menu = node._fullLayout.updatemenus[0];
+  const controls = node.parentNode.firstControl;
+  const select = controls.children[0].children[0];
+  const click = index => {
+    const button = menu.buttons[index];
+    node.emit("plotly_buttonclicked", {menu, button});
+    window.Plotly.update(node, ...button.args);
+  };
+  click(1);
+  assert.deepEqual(node.data[0].cells.values[4], ["4"]);
+  assert.deepEqual(node.data[0].cells.values[5], ["+0.085"]);
+  assert.match(location.hash, /tab=r-20:0:1/);
+  select.value = "5";
+  select.change();
+  assert.deepEqual(menu.buttons[1].args[0]["cells.values"][5], ["+0.085"]);
+  click(0);
+  assert.deepEqual(node.data[0].cells.values[4], ["5"]);
+  assert.deepEqual(node.data[0].cells.values[5], ["+0.100"]);
+  assert.match(location.hash, /tab=r-20:0:0/);
+})().catch(error => {console.error(error); process.exitCode = 1;});
+'''
+    run_runtime(tmp_path, setup, body)
+
+
 def test_pair_gap_menus_update_signed_gap_events_and_missing_reasons(tmp_path):
     setup = "const figure = " + pair_gap_figure_json() + ";\naddNode('pair', figure);"
     body = r'''

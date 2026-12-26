@@ -129,6 +129,9 @@ PRACTICE_SECTIONS = (
         ("track temp", "路面温度の推移"),
         ("wind speed", "風速の推移"),
     )),
+    LayoutSection("tire-pace-trend", "8. タイヤ使用に伴うペース変化", _items(
+        ("tire pace trend", "スティント別のタイヤ使用に伴うペース変化"),
+    )),
 )
 
 
@@ -167,6 +170,9 @@ RACE_SECTIONS = (
     )),
     LayoutSection("pair-gap", "8. 2台間のギャップとイベント", _items(
         ("pair gap", "任意の2台間のギャップとイベント"),
+    )),
+    LayoutSection("tire-pace-trend", "9. タイヤ使用に伴うペース変化", _items(
+        ("tire pace trend", "スティント別のタイヤ使用に伴うペース変化"),
     )),
 )
 

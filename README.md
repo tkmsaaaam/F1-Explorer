@@ -217,9 +217,9 @@ a session-elapsed time or position provide no gap value (`---` in the tables,
 line gaps in the graphs).
 
 When every Race or Sprint lap time is missing, the report omits R-02, R-07,
-and R-18; R-19 is omitted when fewer than two cars have valid crossing times
-(`Laps.Time`). Other charts and race logs continue, and the incomplete output
-is ineligible for reuse.
+R-18, and R-20; R-19 is omitted when fewer than two cars have valid crossing
+times (`Laps.Time`). Other charts and race logs continue, and the incomplete
+output is ineligible for reuse.
 
 R-18 compares race pace for each driver, stint, and compound using adopted lap
 count, median, best, interquartile range (IQR), and the median difference from
@@ -248,6 +248,16 @@ legend, missing-reason codes, flag spans, and events for the initially selected
 pair. Selecting the same car in both menus swaps the other menu to a different
 car, updates the Y-axis range and slider to the selected pair, and restores both
 selections from the URL fragment's `tab` entries.
+
+P-32 (Practice) and R-20 (Race/Sprint) report each stint's pace change against
+tyre usage as a least-squares slope [s/lap] with a two-sided 95% t confidence
+interval, sample count, and excluded-lap count. P-32 uses the same laps as the
+P-07 long-run selection; R-20 uses the same base exclusions and optional 1.000 s
+traffic estimate as R-18. Excluded laps and their reason codes are listed in
+each card's collapsible note, and R-20's exclusion menu is saved in the URL
+fragment's `tab` entries. Because fuel consumption, track evolution, weather,
+and traffic are not corrected, these slopes are observed stint pace changes,
+not pure tyre degradation.
 
 Session analyses write independent offline reports to
 `reports/<year>/<round>_<location>/<session>/report.html`. Open
@@ -777,6 +787,8 @@ stored as plain numbers and as structured boundary records.
 ロングラン候補はタイヤStintと走行区間を区別し、実ラップ番号を保持します。凡例に実ラップ範囲と採用・表示周回数、ホバーに実ラップ番号とタイヤ年齢を表示します。タイヤ年齢の重複は保持し、欠測点は描画せず前後の線を切ります。
 
 ロングラン図の折りたたみ「採否一覧」で、元ラップ番号・Stint・開始時刻・採否理由と標本数を確認できます。燃料・路面進化の補正はなく、トラフィック判定はタイム差からの推定です。
+
+P-32・R-20の傾き [s/lap] は、採用周回のラップタイムをタイヤ使用周回数で最小二乗回帰した係数とその両側95% t信頼区間です。燃料・路面進化・トラフィックを補正しないため純粋なタイヤ劣化量ではなく、除外周と理由は各カードの折りたたみ注記に残します。
 
 Race/Sprintの順位図（R-01）は、周回や順位の記録が抜けた箇所で線を切り、孤立した順位も点で示します。
 

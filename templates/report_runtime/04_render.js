@@ -177,7 +177,7 @@
     };
     controlsByNode.set(node, control);
     if (table && !bestComparison) {
-      const variantButtons = figureKind === "racePace" ?
+      const variantButtons = ["racePace", "tirePaceTrend"].includes(figureKind) ?
         (figure.layout.updatemenus?.[0]?.buttons || [])
           .filter(button => Array.isArray(button?.args?.[0]?.["cells.values"])) : [];
       control.table = addTableControls(control, variantButtons);

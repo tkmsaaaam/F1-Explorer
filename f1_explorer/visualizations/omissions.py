@@ -31,7 +31,8 @@ def _reason(session: Any, key: str) -> str:
             return "観測時刻をUTCに変換する基準時刻がない"
     if key == "pair gap" and not has_timed_pair(loaded_attribute(session, "laps")):
         return "有効な通過時刻がない"
-    if key in {"laptime by timing", "laptime by lap number", "laptime graph", "race pace"}:
+    if key in {"laptime by timing", "laptime by lap number", "laptime graph",
+               "race pace", "tire pace trend"}:
         laps = loaded_attribute(session, "laps")
         if not isinstance(laps, pd.DataFrame) or "LapTime" not in laps or laps["LapTime"].isna().all():
             return "有効なラップタイムがない"

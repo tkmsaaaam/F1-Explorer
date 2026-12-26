@@ -36,7 +36,7 @@ def test_weather_reasons_use_only_timed_rows_and_preserve_reserved_slots():
 def test_race_missing_times_only_explain_the_time_charts():
     session = SimpleNamespace(name="Sprint", laps=pd.DataFrame({"LapTime": [None]}))
     reasons = figure_omissions(session, [])
-    assert [line[:4] for line in reasons if "有効なラップタイムがない" in line] == ["R-02", "R-07", "R-18"]
+    assert [line[:4] for line in reasons if "有効なラップタイムがない" in line] == ["R-02", "R-07", "R-18", "R-20"]
     assert any(line.startswith("R-19") and "有効な通過時刻がない" in line for line in reasons)
 
 
@@ -60,10 +60,10 @@ def test_pair_gap_omission_uses_crossing_times_not_lap_times():
 
 
 def test_untimed_laps_explain_both_run_history_omissions():
-    for name in ("Practice 1", "Qualifying"):
+    for name, expected in (("Practice 1", ["05", "06", "32"]), ("Qualifying", ["05", "06"])):
         session = SimpleNamespace(name=name, laps=pd.DataFrame({"LapTime": [pd.NaT]}))
         missing = figure_omissions(session, [])
-        assert [line[2:4] for line in missing if "有効なラップタイムがない" in line] == ["05", "06"]
+        assert [line[2:4] for line in missing if "有効なラップタイムがない" in line] == expected
 
 
 def test_weather_observations_without_utc_origin_explain_missing_chart():

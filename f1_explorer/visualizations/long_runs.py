@@ -18,8 +18,12 @@ from f1_explorer.visualizations.domain.driver import Driver
 from f1_explorer.visualizations.domain.long_run import (
     LongRun, LongRunPoint, LongRunDecision, LongRunSelection, LongRunScope,
 )
-from f1_explorer.visualizations.output import resolve_output_dir, save_matplotlib
+from f1_explorer.visualizations.output import resolve_output_dir, save_matplotlib, save_plotly
 from f1_explorer.visualizations.report import current_report
+from f1_explorer.visualizations.tire_pace_trend import (
+    TrendAnalysis, TrendExclusion, TrendPoint, TrendRow, TrendTable,
+    build_trend_figure, fit_linear_trend,
+)
 from f1_explorer.visualizations.session_order import driver_order, driver_sort_key
 from f1_explorer.visualizations.style import driver_linestyle, resolve_team_color, plotly_driver_dash
 
@@ -333,6 +337,110 @@ def plot_by_tyre_age_and_tyre(
             save_matplotlib(fig, output_path, log)
         finally:
             plt.close(fig)
+
+
+_COMPOUND_ORDER = ("SOFT", "MEDIUM", "HARD", "INTERMEDIATE", "WET")
+
+
+def _compound_sort_key(compound: str) -> int:
+    name = str(compound).upper()
+    return _COMPOUND_ORDER.index(name) if name in _COMPOUND_ORDER else len(_COMPOUND_ORDER)
+
+
+def _practice_trend_row(run: LongRun,
+                        decisions: Sequence[LongRunDecision]) -> tuple[TrendRow, tuple[TrendExclusion, ...]]:
+    """Build one P-07 run's trend row and its in-range excluded laps."""
+    points: list[TrendPoint] = []
+    exclusions: list[TrendExclusion] = []
+    for point in run.points:
+        if point.tyre_age is None or not math.isfinite(point.tyre_age) or not math.isfinite(point.lap_time_seconds):
+            exclusions.append(TrendExclusion(
+                run.driver.number, run.driver.name, run.stint_id, run.compound,
+                point.lap_number, ("missing_tyre_age",),
+            ))
+        else:
+            points.append(TrendPoint(point.lap_number, point.tyre_age, point.lap_time_seconds))
+    first, last = run.points[0].lap_number, run.points[-1].lap_number
+    for decision in decisions:
+        if (decision.scope != "lap" or decision.accepted
+                or decision.driver.number != run.driver.number
+                or decision.stint_id != run.stint_id
+                or decision.compound != run.compound):
+            continue
+        for number in decision.lap_numbers:
+            if number is not None and first <= number <= last:
+                exclusions.append(TrendExclusion(
+                    decision.driver.number, decision.driver.name, decision.stint_id,
+                    decision.compound, number, decision.reasons,
+                ))
+    return TrendRow(
+        run.driver.number, run.driver.name, run.stint_id, run.compound,
+        (first, last), fit_linear_trend(points), len(exclusions),
+    ), tuple(exclusions)
+
+
+def build_practice_trend_analysis(
+        session: Session,
+        criteria: LongRunCriteria | None = None) -> TrendAnalysis:
+    """Compute P-32 pace-change trends from the P-07 long-run selection."""
+    if "Compound" not in session.laps.columns:
+        return TrendAnalysis("practice", ())
+    ranks = driver_order(session)
+    compounds = [
+        str(compound).upper() for compound in session.laps["Compound"].unique()
+        if compound is not None and not pandas.isna(compound)
+    ]
+    compounds.sort(key=_compound_sort_key)
+    tables: list[TrendTable] = []
+    for compound in compounds:
+        selection = select_long_run_selection(None, session.laps, compound, criteria)
+        rows: list[TrendRow] = []
+        exclusions: list[TrendExclusion] = []
+        for run in selection.runs:
+            row, in_run = _practice_trend_row(run, selection.decisions)
+            rows.append(row)
+            exclusions.extend(item for item in in_run if item.reasons == ("missing_tyre_age",))
+        rows.sort(key=lambda row: (
+            _compound_sort_key(row.compound),
+            driver_sort_key(row.driver_number, ranks),
+            row.stint if row.stint is not None else 10**6,
+            row.lap_range[0] if row.lap_range is not None else 0,
+        ))
+        # Keep every compound lap rejection so the note explains both laps
+        # inside an adopted run and laps that split P-07's runs.
+        for decision in selection.decisions:
+            if decision.scope != "lap" or decision.accepted:
+                continue
+            for number in decision.lap_numbers:
+                if number is not None:
+                    exclusions.append(TrendExclusion(
+                        decision.driver.number, decision.driver.name, decision.stint_id,
+                        decision.compound, number, decision.reasons,
+                    ))
+        exclusions.sort(key=lambda item: (
+            driver_sort_key(item.driver_number, ranks),
+            item.stint if item.stint is not None else 10**6,
+            item.lap_number if item.lap_number is not None else 0,
+        ))
+        tables.append(TrendTable(f"P-07 {compound}", tuple(rows), tuple(exclusions)))
+    return TrendAnalysis("practice", tuple(tables))
+
+
+@tracer.start_as_current_span("practice_tire_pace_trend")
+def execute_tire_pace_trend(
+        session: Session,
+        log: structlog.stdlib.BoundLogger,
+        *,
+        output_dir: str | Path | None = None,
+        criteria: LongRunCriteria | None = None):
+    """Build the P-32 stint pace-change card from the P-07 long-run selection."""
+    analysis = build_practice_trend_analysis(session, criteria)
+    if not any(table.rows for table in analysis.tables):
+        log.info("Skipping tire_pace_trend: no adopted long-run laps")
+        return
+    figure = build_trend_figure(analysis)
+    output_path = resolve_output_dir(session, output_dir) / "tire_pace_trend.png"
+    save_plotly(figure, output_path, log, width=1920, height=1080)
 
 
 def _make_interactive_long_run_figure(

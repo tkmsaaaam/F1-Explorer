@@ -195,6 +195,31 @@ const pace = addNode("pace", {
     run_runtime(tmp_path, setup, body, "#race-pace&sort=race-pace:1:asc&tab=race-pace:0:1")
 
 
+def test_tire_pace_trend_variant_restores_from_fragment(tmp_path: Path) -> None:
+    setup = r'''
+const header = ["車両", "標本数", "傾き [s/lap]"];
+const first = [["VER (1)"], ["5"], ["+0.100"]];
+const second = [["VER (1)"], ["4"], ["+0.085"]];
+addNode("trend", {
+  data: [{type: "table", header: {values: header}, cells: {values: first}}],
+  layout: {meta: {f1ExplorerKind: "tirePaceTrend"}, updatemenus: [{buttons: [
+    {label: "基本除外のみ", method: "update", args: [{"cells.values": first}]},
+    {label: "基本除外＋トラフィック推定除外", method: "update", args: [{"cells.values": second}]},
+  ], active: 0}]},
+}, {figureAnchor: "r-20"});
+'''
+    body = r'''
+(async () => {
+  intersect(nodes[0]);
+  await Promise.resolve();
+  assert.deepEqual(nodes[0].data[0].cells.values[2], ["+0.085"]);
+  assert.ok(updates.some(([target, update]) => target === nodes[0] && update &&
+                         update["updatemenus[0].active"] === 1));
+})().catch(error => {console.error(error); process.exitCode = 1;});
+'''
+    run_runtime(tmp_path, setup, body, "#r-20&tab=r-20:0:1")
+
+
 def test_race_pace_pair_selection_and_missing_reason_restore_from_fragment(tmp_path: Path) -> None:
     setup = "const figure = " + pair_gap_figure_json() + ";\naddNode('pair', figure, {figureAnchor: 'pair-gap'});"
     body = r'''

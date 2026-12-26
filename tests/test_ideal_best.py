@@ -136,6 +136,7 @@ def test_entrypoint_ideal_best_pair_uses_one_aggregate_for_both_charts(entrypoin
         monkeypatch.setattr(entrypoint.short_runs, name, MagicMock())
     if entrypoint is analyze_practice:
         monkeypatch.setattr(entrypoint.long_runs, 'plot_by_tyre_age_and_tyre', MagicMock())
+        monkeypatch.setattr(entrypoint.long_runs, 'execute_tire_pace_trend', MagicMock())
         for name in ('make_practice_best', 'make_practice_speed', 'make_telemetry_comparison',
                      'make_track_map_comparison'):
             monkeypatch.setattr(entrypoint, name, MagicMock())

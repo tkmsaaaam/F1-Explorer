@@ -40,6 +40,7 @@ def _figures(session, config, log, output_dir) -> tuple[Path, ...]:
     run_volume.plot_laptime_by_lap_number(session, log)
 
     long_runs.plot_by_tyre_age_and_tyre(session, log)
+    long_runs.execute_tire_pace_trend(session, log)
 
     with tracer.start_as_current_span("make_practice_best"):
         best_figure = make_practice_best(session)
