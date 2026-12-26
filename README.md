@@ -259,6 +259,17 @@ fragment's `tab` entries. Because fuel consumption, track evolution, weather,
 and traffic are not corrected, these slopes are observed stint pace changes,
 not pure tyre degradation.
 
+R-21 compares pit-window pairs where one car (A) stops first and the other (B)
+follows 1–6 laps later. It measures the same-lap crossing difference `A−B [s]`
+from the lap before A's in-lap to B's out-lap and partitions each car's elapsed
+time into old-tyre laps, in-lap drive, pit-lane transit, out-lap drive, and
+new-tyre laps without overlap, so the five phase differences sum to the net
+change. Negative net values mean A gained (undercut); positive values mean B
+gained (overcut). Pit-lane transit is R-09's entry-to-exit time, not net pit
+loss or stationary work time. SC/VSC/flag laps and the R-18 traffic estimate
+are annotated rather than corrected, incomplete windows are listed with reason
+codes, and the stop-gap menu is restored from the URL fragment's `tab` entries.
+
 Session analyses write independent offline reports to
 `reports/<year>/<round>_<location>/<session>/report.html`. Open
 `reports/index.html` to select a year, Grand Prix, and session. The index is

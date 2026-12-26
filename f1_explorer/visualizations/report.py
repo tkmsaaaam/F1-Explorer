@@ -34,6 +34,7 @@ from f1_explorer.visualizations.report_layout import (
 from f1_explorer.visualizations.report_navigation import render_session_links
 from f1_explorer.visualizations.summary import render_summary
 from f1_explorer.visualizations.tire_pace_trend_report import trend_details
+from f1_explorer.visualizations.undercut_report import undercut_details
 
 
 _CURRENT_REPORT: ContextVar["SessionReport | None"] = ContextVar(
@@ -48,6 +49,7 @@ _DETAIL_RENDERERS = {
     "racePace": pace_details,
     "pairGap": pair_gap_details,
     "tirePaceTrend": trend_details,
+    "undercut": undercut_details,
 }
 
 _SECTION_ORDER = (
@@ -120,7 +122,7 @@ def _section_for(relative_path: Path) -> str:
         return "Run Volume"
     if any(key in name for key in ("tyre", "tire")):
         return "Tyres"
-    if any(key in name for key in ("position", "gap", "speed_first", "speed_until", "race")):
+    if any(key in name for key in ("position", "gap", "speed_first", "speed_until", "race", "undercut", "overcut")):
         return "Race"
     if any(key in name for key in ("best", "segment", "flat_out", "ideal", "gear", "time_distance")):
         return "Short Runs"

@@ -7,7 +7,7 @@ from opentelemetry import trace
 
 from f1_explorer import config as config_module
 from f1_explorer.visualizations import (
-    race, race_pace, race_pair_gap, race_tire_trend, run_volume, weather,
+    race, race_pace, race_pair_gap, race_tire_trend, race_undercut, run_volume, weather,
 )
 from f1_explorer.session_pipeline import run_session
 from f1_explorer.sessions import session_start_at
@@ -40,6 +40,7 @@ def _figures(session, config, log, output_dir) -> tuple[Path, ...]:
     race_pace.execute(session, log, path)
     race_pair_gap.execute(session, log, path)
     race_tire_trend.execute(session, log, path)
+    race_undercut.execute(session, log, path)
 
     weather.execute(session, log, path)
     return (Path(path) / "timestamp.txt", Path(path) / "race_control.txt",

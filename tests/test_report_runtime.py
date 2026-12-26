@@ -442,6 +442,53 @@ addNode("trend", figure, {figureAnchor: "r-20"});
     run_runtime(tmp_path, setup, body)
 
 
+def test_undercut_variant_menu_keeps_sorted_table_values(tmp_path):
+    header = ["車両A", "車両B", "停止間隔 [lap]", "交換前 A−B [s]", "相対変化 [s]", "判定"]
+    wide = [["VER (1)"], ["NOR (2)"], ["4"], ["+0.500"], ["+3.000"], ["B前進（オーバーカット）"]]
+    narrow = [["VER (1)"], ["NOR (2)"], ["1"], ["+0.500"], ["-1.000"], ["A前進（アンダーカット）"]]
+    setup = r'''
+const header = HEADER_JSON;
+const wide = WIDE_JSON;
+const narrow = NARROW_JSON;
+const figure = {
+  data: [{type: "table", header: {values: header},
+          cells: {values: wide, fill: {color: [["white"]]}}}],
+  layout: {
+    meta: {f1ExplorerKind: "undercut"},
+    updatemenus: [{buttons: [
+      {label: "停止間隔 2周以内", method: "update", args: [{"cells.values": narrow}]},
+      {label: "停止間隔 4周以内", method: "update", args: [{"cells.values": wide}]},
+    ], active: 1}],
+  },
+};
+addNode("undercut", figure, {figureAnchor: "r-21"});
+'''
+    setup = (setup.replace("HEADER_JSON", json.dumps(header, ensure_ascii=False))
+                  .replace("WIDE_JSON", json.dumps(wide, ensure_ascii=False))
+                  .replace("NARROW_JSON", json.dumps(narrow, ensure_ascii=False)))
+    body = r'''
+(async () => {
+  await Promise.resolve();
+  const node = nodes[0];
+  intersect(node);
+  await Promise.resolve();
+  const menu = node._fullLayout.updatemenus[0];
+  const click = index => {
+    const button = menu.buttons[index];
+    node.emit("plotly_buttonclicked", {menu, button});
+    window.Plotly.update(node, ...button.args);
+  };
+  click(0);
+  assert.deepEqual(node.data[0].cells.values[4], ["-1.000"]);
+  assert.match(location.hash, /tab=r-21:0:0/);
+  click(1);
+  assert.deepEqual(node.data[0].cells.values[4], ["+3.000"]);
+  assert.match(location.hash, /tab=r-21:0:1/);
+})().catch(error => {console.error(error); process.exitCode = 1;});
+'''
+    run_runtime(tmp_path, setup, body)
+
+
 def test_pair_gap_menus_update_signed_gap_events_and_missing_reasons(tmp_path):
     setup = "const figure = " + pair_gap_figure_json() + ";\naddNode('pair', figure);"
     body = r'''

@@ -174,6 +174,9 @@ RACE_SECTIONS = (
     LayoutSection("tire-pace-trend", "9. タイヤ使用に伴うペース変化", _items(
         ("tire pace trend", "スティント別のタイヤ使用に伴うペース変化"),
     )),
+    LayoutSection("undercut-overcut", "10. アンダーカット・オーバーカットの検証", _items(
+        ("undercut overcut", "ピット停止前後の相対差と区間の内訳"),
+    )),
 )
 
 
