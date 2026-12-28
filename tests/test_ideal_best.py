@@ -132,6 +132,7 @@ def test_entrypoint_ideal_best_pair_uses_one_aggregate_for_both_charts(entrypoin
         monkeypatch.setattr(entrypoint.run_volume, name, MagicMock())
     if entrypoint is analyze_qualifying:
         monkeypatch.setattr(entrypoint, 'qualifying_periods', lambda *_args, **_kwargs: None)
+        monkeypatch.setattr(entrypoint.qualifying_attack, 'execute', MagicMock())
     for name in ('plot_flat_out', 'plot_speed_and_laptime', 'plot_tyre_age_and_laptime'):
         monkeypatch.setattr(entrypoint.short_runs, name, MagicMock())
     if entrypoint is analyze_practice:

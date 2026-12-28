@@ -9,7 +9,7 @@
   const sortText = value => decodeHtml(String(value ?? "").split(/<br\s*\/?>/i)[0]);
   const parseCell = value => {
     const plain = sortText(value);
-    if (!plain || /^[-—–]+$/.test(plain) || /^(n\/a|unknown|欠測)$/i.test(plain)) return null;
+    if (!plain || /^[-—–]+$/.test(plain) || /^(n\/a|unknown|欠測|削除)$/i.test(plain)) return null;
     const clock = /^(\d+):(\d{1,2}(?:\.\d+)?)$/.exec(plain);
     if (clock) return {type: "number", value: Number(clock[1]) * 60 + Number(clock[2])};
     const numeric = Number(plain.replace(/,/g, ""));

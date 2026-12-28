@@ -6,7 +6,7 @@ import fastf1
 from opentelemetry import trace
 
 from f1_explorer import config as config_module
-from f1_explorer.visualizations import run_volume, segment_analysis, short_runs, weather
+from f1_explorer.visualizations import qualifying_attack, run_volume, segment_analysis, short_runs, weather
 from f1_explorer.visualizations.qualifying_telemetry import make_qualifying_telemetry, make_qualifying_track_map
 from f1_explorer.visualizations.output import save_plotly
 from f1_explorer.visualizations.qualifying_best import make_qualifying_best
@@ -46,6 +46,8 @@ def _figures(session, config, log, output_dir) -> tuple[Path, ...]:
     with tracer.start_as_current_span("make_qualifying_speed"):
         speed_figure = make_qualifying_speed(session, periods=periods)
     save_plotly(speed_figure, output_dir / 'SpeedFL.png', log, width=1920, height=1080)
+
+    qualifying_attack.execute(session, log, output_dir, periods=periods)
 
     segment_car_data = segment_analysis.plot_segment_figures(
         session, config, log, output_dir, color_by_corner_speed=True,

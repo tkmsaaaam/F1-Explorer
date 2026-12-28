@@ -61,7 +61,7 @@ class SessionReportTest(unittest.TestCase):
             self.assertEqual(re.findall(r'<span id="(r-[^"]+)"', html),
                              ["r-07", "r-08", "r-12", "r-13"])
 
-    def test_sprint_qualifying_has_exactly_26_declared_cards(self):
+    def test_sprint_qualifying_has_exactly_27_declared_cards(self):
         with TemporaryDirectory() as temporary:
             root = Path(temporary)
             output = root / "SprintQualifying"
@@ -75,7 +75,7 @@ class SessionReportTest(unittest.TestCase):
             (output / "sector1time.png").write_bytes(b"obsolete")
             html = report.write().read_text()
             self.assertEqual(re.findall(r'<h3>\[(Q-\d+)\]', html),
-                             [f"Q-{number:02}" for number in range(1, 27)])
+                             [f"Q-{number:02}" for number in range(1, 28)])
             self.assertNotIn("additional-figures", html)
             self.assertNotIn("sector1time.png", html)
 
@@ -298,7 +298,7 @@ class SessionReportTest(unittest.TestCase):
         self.assertEqual(re.findall(r'<h3>(.*?)</h3>', result), expected)
         spec = (Path(__file__).resolve().parents[1] / 'specs/QUALIFYING.md').read_text()
         self.assertEqual(re.findall(r'^### (\[Q-\d+\] .*)$', spec, re.M), expected)
-        self.assertEqual(re.findall(r'^## ([1-6]\. .*)$', spec, re.M),
+        self.assertEqual(re.findall(r'^## ([1-7]\. .*)$', spec, re.M),
                          [title for _, title, _ in QUALIFYING_SECTIONS])
         ids = re.findall(r'\bid="([^"]+)"', result)
         self.assertEqual(len(ids), len(set(ids)))

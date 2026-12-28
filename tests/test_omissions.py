@@ -70,3 +70,8 @@ def test_untimed_laps_explain_both_run_history_omissions():
 def test_weather_observations_without_utc_origin_explain_missing_chart():
     session = SimpleNamespace(name="Race", weather_data=pd.DataFrame({"Time": [pd.Timedelta(0)], "AirTemp": [20]}))
     assert any(line.startswith("R-14") and "UTC" in line for line in figure_omissions(session, []))
+
+
+def test_qualifying_without_attack_card_explains_it():
+    missing = figure_omissions(SimpleNamespace(name="Qualifying"), [])
+    assert any(line.startswith("Q-27") and "予選区分を取得できない、または区分別のアタック周がない" in line for line in missing)

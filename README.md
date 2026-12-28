@@ -280,6 +280,18 @@ loss or stationary work time. SC/VSC/flag laps and the R-18 traffic estimate
 are annotated rather than corrected, incomplete windows are listed with reason
 codes, and the stop-gap menu is restored from the URL fragment's `tab` entries.
 
+Q-27 (Qualifying/Sprint Qualifying) measures how complete each car's attack
+laps were within Q1, Q2, and Q3. An attack is a timed lap without pit in/out
+within 107% of the car's own fastest such lap in that segment. The table shows
+valid and deleted attacks, the gap from the segment's theoretical best split by
+sector, the change on the final attack, per-sector repeatability (median minus
+best), and the gap to the slowest advancing time. Segment times come from
+undeleted laps, with session results as a fallback and for cars without any
+deletion data, so ranks can differ from the classification after a
+disqualification or penalty. Excluded laps, cutlines, and missing-cutline
+reasons are listed in the collapsible note. Track evolution, tow, fuel, and
+tyres are not corrected.
+
 Session analyses write independent offline reports to
 `reports/<year>/<round>_<location>/<session>/report.html`. Open
 `reports/index.html` to select a year, Grand Prix, and session. The index is
@@ -332,7 +344,7 @@ names.
 
 Each plain table card has a sort selector (`並び替え`), an ascending/descending
 toggle, and a `CSV出力` button. Sorting handles numeric values, `m:ss.sss`
-times, text and missing markers (`—`, `---`, blank), keeping missing cells
+times, text and missing markers (`—`, `---`, `削除`, blank), keeping missing cells
 last; cell colors and rows stay aligned. CSV export uses UTF-8 with BOM and
 CRLF, strips HTML markup, and reflects the currently displayed columns and
 row order (including the Race/Sprint driver filter). Tabbed best-lap result

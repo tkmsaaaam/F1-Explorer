@@ -42,6 +42,7 @@ def _reason(session: Any, key: str) -> str:
         "speed first 10s": "スタート時の有効な速度データがない",
         "speed until turn1": "コース情報または第1コーナーまでの速度データが不足",
         WEEKEND_TYRES_KEY: "週末のタイヤ情報を集計できなかった",
+        "attack execution": "予選区分を取得できない、または区分別のアタック周がない",
         LONG_RUN_KEY: "表示対象のコンパウンドがない",
     }.get(key, "原因未記録")
 

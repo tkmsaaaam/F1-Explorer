@@ -7,8 +7,10 @@ import subprocess
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pandas as pd
 import pytest
 
+from f1_explorer.visualizations.qualifying_attack import build_attack_figure, compute_attacks
 from f1_explorer.visualizations.report import SessionReport
 from tests.report_runtime_helpers import pair_gap_figure_json, report_script as _report_script, run_runtime
 
@@ -474,6 +476,60 @@ addNode("undercut", figure, {figureAnchor: "r-21"});
 })().catch(error => {console.error(error); process.exitCode = 1;});
 '''
     run_runtime(tmp_path, setup, body)
+
+
+def test_qualifying_attack_menu_sort_and_csv_use_the_generated_figure(tmp_path):
+    def lap(number, name, lap_number, seconds, deleted=False):
+        third = pd.Timedelta(seconds=seconds / 3)
+        return {"DriverNumber": str(number), "Driver": name, "LapNumber": lap_number,
+                "LapTime": pd.Timedelta(seconds=seconds), "Sector1Time": third, "Sector2Time": third,
+                "Sector3Time": third, "Deleted": deleted, "IsAccurate": True}
+
+    q1 = pd.DataFrame([
+        lap(1, "VER", 1, 81), lap(1, "VER", 2, 80),
+        lap(4, "NOR", 1, 80.1), lap(4, "NOR", 2, 80.05, deleted=True),
+        lap(16, "LEC", 1, 80.5), lap(16, "LEC", 2, 80.2),
+    ])
+    q2 = pd.DataFrame([lap(1, "VER", 3, 79.6), lap(4, "NOR", 3, 79.5)])
+    figure = build_attack_figure(compute_attacks([("Q1", q1), ("Q2", q2), ("Q3", None)], None, 22, {}))
+    setup = "addNode('attack', " + figure.to_json() + ", {figureAnchor: 'q-27'});"
+    body = r'''
+(async () => {
+  await Promise.resolve();
+  const node = nodes[0];
+  intersect(node);
+  await Promise.resolve();
+  const cars = () => node.data[0].cells.values[1];
+  const controls = node.parentNode.firstControl;
+  const select = controls.children[0].children[0];
+  const sort = column => {select.value = String(column); select.change();};
+  assert.deepEqual(cars(), ["VER (1)", "NOR (4)", "LEC (16)"]);
+
+  // A deleted final attack is not a measured improvement: last in both directions.
+  sort(8);
+  assert.deepEqual(node.data[0].cells.values[8], ["+0.300", "+1.000", "削除"]);
+  assert.equal(node.data[0].cells.fill?.color, undefined);
+  controls.children[1].click();
+  assert.deepEqual(node.data[0].cells.values[8], ["+1.000", "+0.300", "削除"]);
+
+  // Sorting, switching, and clearing the sort restores the segment order.
+  sort(1);
+  clickMenu(node, 0, 1);
+  assert.deepEqual(cars(), ["VER (1)", "NOR (4)"]);
+  assert.match(location.hash, /tab=q-27:0:1/);
+  sort(-1);
+  assert.deepEqual(cars(), ["NOR (4)", "VER (1)"]);
+  let blob;
+  URL.createObjectURL = value => {blob = value; return "blob:test";};
+  controls.children[2].click();
+  const lines = (await blob.text()).trim().split("\r\n");
+  assert.deepEqual(lines.slice(1).map(line => line.split(",")[1]), ["NOR (4)", "VER (1)"]);
+  clickMenu(node, 0, 0);
+  assert.deepEqual(cars(), ["VER (1)", "NOR (4)", "LEC (16)"]);
+  assert.match(location.hash, /tab=q-27:0:0/);
+})().catch(error => {console.error(error); process.exitCode = 1;});
+'''
+    run_runtime(tmp_path, setup, body, session_name="Qualifying")
 
 
 def test_pair_gap_menus_update_signed_gap_events_and_missing_reasons(tmp_path):

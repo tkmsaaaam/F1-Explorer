@@ -80,6 +80,9 @@ QUALIFYING_SECTIONS = (
         ("track temp", "路面温度の推移"),
         ("wind speed", "風速の推移"),
     )),
+    LayoutSection("attack-execution", "7. アタックの完成度", _items(
+        ("attack execution", "予選区分別のアタック完成度と突破ラインとの差"),
+    )),
 )
 
 

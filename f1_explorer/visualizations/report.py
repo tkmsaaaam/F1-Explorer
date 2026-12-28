@@ -20,6 +20,7 @@ import re
 from typing import Any, Iterable
 
 from f1_explorer.visualizations.long_run_report import selection_details
+from f1_explorer.visualizations.qualifying_attack_report import attack_details
 from f1_explorer.visualizations.quality import render_quality
 from f1_explorer.visualizations.race_pace_report import pace_details
 from f1_explorer.visualizations.race_pair_gap_report import pair_gap_details
@@ -50,6 +51,7 @@ _DETAIL_RENDERERS = {
     "pairGap": pair_gap_details,
     "tirePaceTrend": trend_details,
     "undercut": undercut_details,
+    "qualifyingAttack": attack_details,
 }
 
 _SECTION_ORDER = (
@@ -124,7 +126,7 @@ def _section_for(relative_path: Path) -> str:
         return "Tyres"
     if any(key in name for key in ("position", "gap", "speed_first", "speed_until", "race", "undercut", "overcut")):
         return "Race"
-    if any(key in name for key in ("best", "segment", "flat_out", "ideal", "gear", "time_distance")):
+    if any(key in name for key in ("best", "segment", "flat_out", "ideal", "gear", "time_distance", "attack")):
         return "Short Runs"
     return "Static Graphs"
 
