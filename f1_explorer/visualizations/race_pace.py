@@ -18,7 +18,7 @@ import plotly.graph_objects as go
 from fastf1.core import Session
 from opentelemetry import trace
 
-from f1_explorer.scalars import as_float, as_int, as_seconds, positive_integer
+from f1_explorer.scalars import as_float, as_int, optional_positive_seconds, positive_integer
 from f1_explorer.visualizations.output import WarningLoggerLike, resolve_output_dir, save_plotly
 from f1_explorer.visualizations.race import make_driver_laps_set
 from f1_explorer.visualizations.race_metrics import (
@@ -150,16 +150,6 @@ def _optional_positive_float(value: object) -> float | None:
     return number if isfinite(number) and number > 0 else None
 
 
-def _optional_lap_time(value: object) -> float | None:
-    if value is None or pandas.isna(value):
-        return None
-    try:
-        number = as_seconds(value)
-    except TypeError:
-        return None
-    return number if isfinite(number) and number > 0 else None
-
-
 def classify_lap(row: pandas.Series) -> PaceLap | None:
     """Classify one FastF1 lap row, preserving every exclusion reason."""
     driver_number = positive_integer(row.get("DriverNumber"))
@@ -168,7 +158,7 @@ def classify_lap(row: pandas.Series) -> PaceLap | None:
     raw_driver = row.get("Driver")
     driver_name = "" if raw_driver is None or pandas.isna(raw_driver) else str(raw_driver)
     lap_number = positive_integer(row.get("LapNumber"))
-    lap_time = _optional_lap_time(row.get("LapTime"))
+    lap_time = optional_positive_seconds(row.get("LapTime"))
     compound = row.get("Compound")
     compound_name = "不明" if compound is None or pandas.isna(compound) else str(compound).upper() or "不明"
 

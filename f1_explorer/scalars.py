@@ -1,6 +1,7 @@
 """Checked scalar conversions at pandas and external-data boundaries."""
 
 from collections.abc import Buffer
+from math import isfinite
 from typing import Any, Callable, cast, TypeVar, Protocol, SupportsFloat, SupportsIndex, SupportsInt, runtime_checkable
 
 
@@ -41,6 +42,15 @@ def as_seconds(value: object) -> float:
     if isinstance(value, _SecondsValue):
         return value.total_seconds()
     raise TypeError("Value must provide total_seconds()")
+
+
+def optional_positive_seconds(value: object) -> float | None:
+    """Read a lap or segment time; missing, malformed, or non-positive values are None."""
+    try:
+        seconds = as_seconds(value)
+    except TypeError:
+        return None
+    return seconds if isfinite(seconds) and seconds > 0 else None
 
 
 _Value = TypeVar("_Value")
