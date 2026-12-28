@@ -14,6 +14,8 @@ from typing import Any, Sequence
 
 import plotly.graph_objects as go
 
+from f1_explorer.visualizations.variant_table import variant_table_figure
+
 MIN_TREND_SAMPLES = 3
 
 # Two-sided 95% Student-t critical values, indexed by degrees of freedom.
@@ -198,37 +200,8 @@ def _evidence_meta(analysis: TrendAnalysis) -> dict[str, Any]:
 
 def build_trend_figure(analysis: TrendAnalysis) -> go.Figure:
     """Build the offline Plotly table with optional comparison-condition menu."""
-    columns = _table_columns(analysis.tables[0])
-    buttons = [
-        {
-            "label": table.label,
-            "method": "update",
-            "args": [{"cells.values": _table_columns(table)}],
-        }
-        for table in analysis.tables
-    ]
-    layout: dict[str, Any] = {
-        "autosize": True,
-        "margin": go.layout.Margin(autoexpand=True),
-        "meta": _evidence_meta(analysis),
-    }
-    if len(buttons) > 1:
-        layout["updatemenus"] = [{
-            "buttons": buttons,
-            "type": "dropdown",
-            "direction": "right",
-            "x": 0,
-            "y": 1.14,
-            "xanchor": "left",
-            "active": 0,
-        }]
-    figure = go.Figure(data=[go.Table(
-        header=go.table.Header(
-            values=list(_HEADER), fill=go.table.header.Fill(color="lightgrey"), align="center"),
-        cells=go.table.Cells(values=columns, align="center"),
-    )])
-    figure.update_layout(**layout)
-    return figure
+    return variant_table_figure(
+        _HEADER, [(table.label, _table_columns(table)) for table in analysis.tables], _evidence_meta(analysis))
 
 
 __all__ = [

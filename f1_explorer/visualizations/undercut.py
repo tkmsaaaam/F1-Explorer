@@ -29,6 +29,7 @@ from f1_explorer.visualizations.domain.driver_laps import DriverLaps
 from f1_explorer.visualizations.race_metrics import (
     pair_gap_observations, status_reasons,
 )
+from f1_explorer.visualizations.variant_table import variant_table_figure
 
 MAX_WINDOW_LAPS = 6
 WINDOW_VARIANTS = (2, 4, 6)
@@ -520,37 +521,8 @@ def _evidence_meta(analysis: UndercutAnalysis) -> dict[str, Any]:
 
 def build_undercut_figure(analysis: UndercutAnalysis) -> go.Figure:
     """Build the offline Plotly table with stop-gap filter menus."""
-    initial = analysis.variants[-1]
-    buttons = [
-        {
-            "label": variant.label,
-            "method": "update",
-            "args": [{"cells.values": _table_columns(variant.candidates)}],
-        }
-        for variant in analysis.variants
-    ]
-    layout: dict[str, Any] = {
-        "autosize": True,
-        "margin": go.layout.Margin(autoexpand=True),
-        "meta": _evidence_meta(analysis),
-    }
-    if len(buttons) > 1:
-        layout["updatemenus"] = [{
-            "buttons": buttons,
-            "type": "dropdown",
-            "direction": "right",
-            "x": 0,
-            "y": 1.14,
-            "xanchor": "left",
-            "active": len(buttons) - 1,
-        }]
-    figure = go.Figure(data=[go.Table(
-        header=go.table.Header(
-            values=list(_HEADER), fill=go.table.header.Fill(color="lightgrey"), align="center"),
-        cells=go.table.Cells(values=_table_columns(initial.candidates), align="center"),
-    )])
-    figure.update_layout(**layout)
-    return figure
+    variants = [(variant.label, _table_columns(variant.candidates)) for variant in analysis.variants]
+    return variant_table_figure(_HEADER, variants, _evidence_meta(analysis), active=len(variants) - 1)
 
 
 __all__ = [

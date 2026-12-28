@@ -62,8 +62,8 @@ const best = addNode("best", {
   data: [{type: "bar", y: [85, 86]}, {type: "table", header: {values: ["順位"]}, cells: {values: [[1, 2]]}}],
   layout: {meta: {f1ExplorerKind: "practiceBest"}, updatemenus: [
     {buttons: [
-      {label: "ラップ", args: [{"y": [85, 86]}, {}]},
-      {label: "S1", args: [{"y": [20, 21]}, {}]},
+      {label: "ラップ", args: [{"y": [[85, 86], null]}, {}]},
+      {label: "S1", args: [{"y": [[20, 21], null]}, {}]},
     ], active: 0},
     {buttons: [
       {label: "タイム", execute: false, args: [{"visible": [true, false, true]}, {"yaxis.title.text": "Time [s]"}]},
@@ -84,7 +84,7 @@ const best = addNode("best", {
   const controls = gap.parentNode.firstControl;
   assert.equal(controls.children[0].children[0].value, "1");
   assert.equal(controls.children[1].textContent, "降順");
-  assert(updates.some(([node, data]) => node === best && data.y && data.y[0] === 20));
+  assert(updates.some(([node, data]) => node === best && data.y && data.y[0][0] === 20));
   assert(updates.some(([node, data, layout]) => node === best && data.visible &&
                       data.visible[1] === true && layout["updatemenus[1].active"] === 1));
   assert.equal(historyCalls.length, 0);
@@ -172,8 +172,8 @@ const pace = addNode("pace", {
   data: [{type: "table", header: {values: header},
           cells: {values: first, fill: {color: [["white", "white"], ["white", "white"]]}}}],
   layout: {meta: {f1ExplorerKind: "racePace"}, updatemenus: [{buttons: [
-    {label: "条件A", method: "update", args: [{"cells.values": first}]},
-    {label: "条件B", method: "update", args: [{"cells.values": second}]},
+    {label: "条件A", method: "update", args: [{"cells.values": [first]}]},
+    {label: "条件B", method: "update", args: [{"cells.values": [second]}]},
   ], active: 0}]},
 }, {figureAnchor: "race-pace"});
 '''
@@ -203,8 +203,8 @@ const second = [["VER (1)"], ["4"], ["+0.085"]];
 addNode("trend", {
   data: [{type: "table", header: {values: header}, cells: {values: first}}],
   layout: {meta: {f1ExplorerKind: "tirePaceTrend"}, updatemenus: [{buttons: [
-    {label: "基本除外のみ", method: "update", args: [{"cells.values": first}]},
-    {label: "基本除外＋トラフィック推定除外", method: "update", args: [{"cells.values": second}]},
+    {label: "基本除外のみ", method: "update", args: [{"cells.values": [first]}]},
+    {label: "基本除外＋トラフィック推定除外", method: "update", args: [{"cells.values": [second]}]},
   ], active: 0}]},
 }, {figureAnchor: "r-20"});
 '''

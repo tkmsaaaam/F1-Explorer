@@ -351,8 +351,8 @@ const figure = {
   layout: {
     meta: {f1ExplorerKind: "racePace"},
     updatemenus: [{buttons: [
-      {label: "条件A", method: "update", args: [{"cells.values": first}]},
-      {label: "条件B", method: "update", args: [{"cells.values": second}]},
+      {label: "条件A", method: "update", args: [{"cells.values": [first]}]},
+      {label: "条件B", method: "update", args: [{"cells.values": [second]}]},
     ]}],
   },
 };
@@ -367,11 +367,7 @@ addNode("pace", figure);
   const menu = node._fullLayout.updatemenus[0];
   const controls = node.parentNode.firstControl;
   const select = controls.children[0].children[0];
-  const click = index => {
-    const button = menu.buttons[index];
-    node.emit("plotly_buttonclicked", {menu, button});
-    window.Plotly.update(node, ...button.args);
-  };
+  const click = index => clickMenu(node, 0, index);
   click(1);
   assert.deepEqual(node.data[0].cells.values, second);
   select.value = "4";
@@ -382,7 +378,7 @@ addNode("pace", figure);
   assert.deepEqual(node.data[0].cells.values[0], ["NOR (2)", "VER (1)"]);
   assert.deepEqual(node.data[0].cells.values[4], ["90.000", "93.000"]);
   // The button payload itself is kept sorted, so CSV export matches the view.
-  assert.deepEqual(menu.buttons[0].args[0]["cells.values"][4], ["90.000", "93.000"]);
+  assert.deepEqual(menu.buttons[0].args[0]["cells.values"][0][4], ["90.000", "93.000"]);
 })().catch(error => {console.error(error); process.exitCode = 1;});
 '''
     run_runtime(tmp_path, setup, body)
@@ -402,8 +398,8 @@ const figure = {
   layout: {
     meta: {f1ExplorerKind: "tirePaceTrend"},
     updatemenus: [{buttons: [
-      {label: "基本除外のみ", method: "update", args: [{"cells.values": first}]},
-      {label: "基本除外＋トラフィック推定除外", method: "update", args: [{"cells.values": second}]},
+      {label: "基本除外のみ", method: "update", args: [{"cells.values": [first]}]},
+      {label: "基本除外＋トラフィック推定除外", method: "update", args: [{"cells.values": [second]}]},
     ], active: 0}],
   },
 };
@@ -421,18 +417,14 @@ addNode("trend", figure, {figureAnchor: "r-20"});
   const menu = node._fullLayout.updatemenus[0];
   const controls = node.parentNode.firstControl;
   const select = controls.children[0].children[0];
-  const click = index => {
-    const button = menu.buttons[index];
-    node.emit("plotly_buttonclicked", {menu, button});
-    window.Plotly.update(node, ...button.args);
-  };
+  const click = index => clickMenu(node, 0, index);
   click(1);
   assert.deepEqual(node.data[0].cells.values[4], ["4"]);
   assert.deepEqual(node.data[0].cells.values[5], ["+0.085"]);
   assert.match(location.hash, /tab=r-20:0:1/);
   select.value = "5";
   select.change();
-  assert.deepEqual(menu.buttons[1].args[0]["cells.values"][5], ["+0.085"]);
+  assert.deepEqual(menu.buttons[1].args[0]["cells.values"][0][5], ["+0.085"]);
   click(0);
   assert.deepEqual(node.data[0].cells.values[4], ["5"]);
   assert.deepEqual(node.data[0].cells.values[5], ["+0.100"]);
@@ -456,8 +448,8 @@ const figure = {
   layout: {
     meta: {f1ExplorerKind: "undercut"},
     updatemenus: [{buttons: [
-      {label: "停止間隔 2周以内", method: "update", args: [{"cells.values": narrow}]},
-      {label: "停止間隔 4周以内", method: "update", args: [{"cells.values": wide}]},
+      {label: "停止間隔 2周以内", method: "update", args: [{"cells.values": [narrow]}]},
+      {label: "停止間隔 4周以内", method: "update", args: [{"cells.values": [wide]}]},
     ], active: 1}],
   },
 };
@@ -472,12 +464,7 @@ addNode("undercut", figure, {figureAnchor: "r-21"});
   const node = nodes[0];
   intersect(node);
   await Promise.resolve();
-  const menu = node._fullLayout.updatemenus[0];
-  const click = index => {
-    const button = menu.buttons[index];
-    node.emit("plotly_buttonclicked", {menu, button});
-    window.Plotly.update(node, ...button.args);
-  };
+  const click = index => clickMenu(node, 0, index);
   click(0);
   assert.deepEqual(node.data[0].cells.values[4], ["-1.000"]);
   assert.match(location.hash, /tab=r-21:0:0/);
@@ -497,11 +484,7 @@ def test_pair_gap_menus_update_signed_gap_events_and_missing_reasons(tmp_path):
   const node = nodes[0];
   intersect(node);
   await Promise.resolve();
-  const menus = node._fullLayout.updatemenus;
-  const click = (menuIndex, buttonIndex) => {
-    const menu = menus[menuIndex];
-    node.emit("plotly_buttonclicked", {menu, button: menu.buttons[buttonIndex]});
-  };
+  const click = (menuIndex, buttonIndex) => clickMenu(node, menuIndex, buttonIndex);
   assert.deepEqual(node.data[0].y, [-1, -1, -1, -1]);
   assert.deepEqual(node.data[1].x, [2, 3]);  // pit markers for VER
   assert.deepEqual(node.data[6].x, []);
@@ -528,9 +511,7 @@ def test_pair_gap_menus_update_signed_gap_events_and_missing_reasons(tmp_path):
     target === node && layout["title.text"] && layout["updatemenus[1].active"] === 0);
   assert.ok(applied.length >= 1);
 
-  // Cloned menu/button objects are still identified by self-describing button args.
-  const clonedMenu = {x: menus[1].x, buttons: menus[1].buttons.map(button => ({label: button.label, args: button.args}))};
-  node.emit("plotly_buttonclicked", {menu: clonedMenu, button: clonedMenu.buttons[1], active: 1});
+  click(1, 1);
   assert.equal(node.data[0].name, "LEC (3) − NOR (2)");
   assert.deepEqual(node.data[0].y, [4, 4, 4, null]);
   assert.match(location.hash, /tab=pair:1:1/);

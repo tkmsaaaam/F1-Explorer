@@ -25,6 +25,7 @@ from f1_explorer.visualizations.race_metrics import (
     GapObservation, GapObservationsByDriver, gap_observations_all, status_reasons,
 )
 from f1_explorer.visualizations.session_order import driver_order, driver_sort_key
+from f1_explorer.visualizations.variant_table import variant_table_figure
 
 tracer = trace.get_tracer(__name__)
 
@@ -506,35 +507,8 @@ def _evidence_meta(analysis: PaceAnalysis) -> dict[str, Any]:
 
 def build_pace_figure(analysis: PaceAnalysis) -> go.Figure:
     """Build the interactive table with condition and traffic toggles."""
-    columns = _table_columns(analysis.tables[0])
-    buttons = [
-        {
-            "label": table.variant.label,
-            "method": "update",
-            "args": [{"cells.values": _table_columns(table)}],
-        }
-        for table in analysis.tables
-    ]
-    figure = go.Figure(data=[go.Table(
-        header=go.table.Header(
-            values=list(_HEADER), fill=go.table.header.Fill(color="lightgrey"), align="center"),
-        cells=go.table.Cells(values=columns, align="center"),
-    )])
-    figure.update_layout(
-        autosize=True,
-        margin=go.layout.Margin(autoexpand=True),
-        updatemenus=[{
-            "buttons": buttons,
-            "type": "dropdown",
-            "direction": "right",
-            "x": 0,
-            "y": 1.14,
-            "xanchor": "left",
-            "active": 0,
-        }],
-        meta=_evidence_meta(analysis),
-    )
-    return figure
+    return variant_table_figure(
+        _HEADER, [(table.variant.label, _table_columns(table)) for table in analysis.tables], _evidence_meta(analysis))
 
 
 @tracer.start_as_current_span("race_pace")

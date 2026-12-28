@@ -26,6 +26,15 @@
       if (/ラップ|^[sS][123]$| · [sS][123]$/.test(label)) state.lap = label;
     }
   };
+  // Plotly applies the button before emitting the click, which rebuilds the menu
+  // objects, so identity is only a fallback for the indices Plotly stores.
+  const clickedIndices = (control, event) => {
+    const menus = control.menus();
+    const menuIndex = event?.menu?._index ?? menus.indexOf(event?.menu);
+    const buttons = menus[menuIndex]?.buttons || [];
+    const buttonIndex = event?.button?._index ?? buttons.indexOf(event?.button);
+    return buttons[buttonIndex] ? {menuIndex, buttonIndex} : null;
+  };
   // One dispatcher for both live clicks and fragment restoration.
   const applyButton = (control, menuIndex, buttonIndex, write = false) => {
     const menus = control.menus();

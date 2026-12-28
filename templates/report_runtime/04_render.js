@@ -177,14 +177,13 @@
     };
     controlsByNode.set(node, control);
     if (table && !bestComparison) {
-      const variantButtons = ["racePace", "tirePaceTrend", "undercut"].includes(figureKind) ?
-        (figure.layout.updatemenus?.[0]?.buttons || [])
-          .filter(button => Array.isArray(button?.args?.[0]?.["cells.values"])) : [];
+      const variantButtons = (figure.layout.updatemenus?.[0]?.buttons || [])
+        .filter(button => Array.isArray(button?.args?.[0]?.["cells.values"]?.[0]));
       control.table = addTableControls(control, variantButtons);
       if (node.dataset.figureKind === "raceLapTimeTable") control.applyDriver = control.table?.apply || null;
       if (variantButtons.length) {
         // Variant buttons already carry sorted cells; only keep the table base in sync.
-        control.onButton.push(({button}) => control.table.setVariant(button?.args?.[0]?.["cells.values"]));
+        control.onButton.push(({button}) => control.table.setVariant(button));
       }
     } else if (node.dataset.figureKind === "raceLapTime") {
       const driverNumbers = figure.layout.meta.driverNumbers;
@@ -195,14 +194,13 @@
     window.Plotly.newPlot(node, figure.data || [], figure.layout || {}, {responsive: true, displaylogo: false, scrollZoom: trackMap}).then(() => {
       // Plotly attaches its event methods during newPlot.
       node.on("plotly_buttonclicked", event => {
+        // Resolve the click first: handlers can replace the menu buttons.
+        const clicked = clickedIndices(control, event);
         // Figure-specific handlers run for every click, including custom buttons
         // that Plotly does not execute (execute: false).
-        for (const handler of control.onButton) handler(event);
-        const menus = control.menus();
-        const menuIndex = menus.findIndex(menu => menu === event?.menu);
-        const buttonIndex = menuIndex < 0 ? -1 : (menus[menuIndex].buttons || []).indexOf(event?.button);
-        if (buttonIndex >= 0) {
-          recordButtonClick(control, menuIndex, buttonIndex, menus[menuIndex].buttons[buttonIndex]);
+        for (const handler of control.onButton) handler({...event, ...clicked});
+        if (clicked) {
+          recordButtonClick(control, clicked.menuIndex, clicked.buttonIndex, event.button);
           writeFragment();
         }
       });

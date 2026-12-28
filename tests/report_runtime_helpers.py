@@ -138,7 +138,8 @@ global.window = {
       if (update["header.values"]) {
         [trace.header.values] = update["header.values"];
         [trace.cells.values] = update["cells.values"];
-        [trace.cells.fill.color] = update["cells.fill.color"];
+        const [fill] = update["cells.fill.color"];
+        if (fill !== undefined) trace.cells.fill.color = fill;
         return Promise.resolve();
       }
       const indices = typeof traces === "number" ? [traces] :
@@ -156,16 +157,17 @@ global.window = {
     update(node, ...args) {
       updates.push([node, ...args]);
       const [traceUpdate, layoutUpdate] = args;
-      if (Array.isArray(traceUpdate)) {
-        traceUpdate.forEach((update, i) => {
-          const target = node.data[i];
-          if (!target || !update) return;
-          for (const [key, value] of Object.entries(update)) {
-            target[key] = Array.isArray(value) ? value.slice() : value;
-          }
+      // Like Plotly, read each attribute's array as one entry per trace.
+      for (const [key, value] of Object.entries(traceUpdate || {})) {
+        node.data.forEach((trace, i) => {
+          const entry = Array.isArray(value) ? value[i % value.length] : value;
+          if (entry === undefined) return;
+          const parts = key.split(".");
+          const last = parts.pop();
+          const target = parts.reduce((object, part) => (object[part] ||= {}), trace);
+          target[last] = Array.isArray(entry) ? structuredClone(entry) : entry;
         });
       }
-      if (args[0]?.["cells.values"]) node.data[0].cells.values = args[0]["cells.values"].map(c => c.slice());
       if (layoutUpdate && node._fullLayout) {
         for (const [key, value] of Object.entries(layoutUpdate)) {
           const parts = key.split(".");
@@ -204,6 +206,23 @@ const addNode = (key, figure, extra = {}) => {
   figures[key] = figure;
   nodes.push(node);
   return node;
+};
+// Plotly stores _index on menus and buttons, and rebuilds both (keeping each
+// args[0] object) when a click's update runs, which happens before the event.
+const rebuildMenus = node => {
+  node._fullLayout.updatemenus = node._fullLayout.updatemenus.map((menu, _index) => ({
+    ...menu, _index,
+    buttons: menu.buttons.map((button, i) => ({...button, _index: i, args: button.args.slice()})),
+  }));
+};
+const clickMenu = (node, menuIndex, buttonIndex) => {
+  rebuildMenus(node);
+  const menu = node._fullLayout.updatemenus[menuIndex];
+  const button = menu.buttons[buttonIndex];
+  menu.active = buttonIndex;
+  if (button.execute !== false) window.Plotly.update(node, ...button.args);
+  rebuildMenus(node);
+  node.emit("plotly_buttonclicked", {menu, button, active: buttonIndex});
 };
 SETUP
 SCRIPT

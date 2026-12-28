@@ -325,8 +325,8 @@ class PaceFigureTest(unittest.TestCase):
         self.assertEqual(menu.active, 0)
         self.assertEqual(menu.buttons[0]["label"], VARIANTS[0].label)
         self.assertEqual([list(column) for column in figure.data[0].cells.values],
-                         menu.buttons[0]["args"][0]["cells.values"])
-        self.assertNotEqual(figure.data[0].cells.values, menu.buttons[-1]["args"][0]["cells.values"])
+                         menu.buttons[0]["args"][0]["cells.values"][0])
+        self.assertNotEqual(figure.data[0].cells.values, menu.buttons[-1]["args"][0]["cells.values"][0])
         meta = figure.layout.meta
         self.assertEqual(meta["f1ExplorerKind"], "racePace")
         self.assertEqual(meta["racePace"]["reference"], {"number": 1, "name": "VER"})

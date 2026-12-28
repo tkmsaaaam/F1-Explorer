@@ -73,8 +73,9 @@
     const displayedColumns = index => isRaceTable ?
       [0, ...driverNumbers.map((number, i) => selected.has(number) ? i + 1 : -1).filter(i => i >= 0)] :
       base[index].header.map((_, i) => i);
+    // Plotly reads the outer array as one entry per trace; the table is trace 0.
     const variantColumns = variantButtons.map(button =>
-      button?.args?.[0]?.["cells.values"]?.map(column => column.slice()) || null);
+      button?.args?.[0]?.["cells.values"]?.[0]?.map(column => column.slice()) || null);
     const displayedRows = (index, columns = base[index].values) =>
       sortState.column >= 0 && sortState.column < base[index].header.length ?
         sortRows(columns, sortState.column, sortState.dir) :
@@ -84,7 +85,7 @@
         if (!variantColumns[index]) return;
         const source = variantColumns[index];
         const view = projectTable({...base[0], values: source}, displayedColumns(0), displayedRows(0, source));
-        button.args[0]["cells.values"] = view.values;
+        button.args[0]["cells.values"] = [view.values];
       });
     };
     const apply = () => {
@@ -93,7 +94,8 @@
         const view = projectTable(base[index], displayedColumns(index), displayedRows(index));
         merged["header.values"].push(view.header);
         merged["cells.values"].push(view.values);
-        merged["cells.fill.color"].push(view.colors);
+        // Undefined leaves the default fill; empty colors would paint cells black.
+        merged["cells.fill.color"].push(base[index].colors.length ? view.colors : undefined);
       }
       window.Plotly.restyle(node, merged, base.map((_, index) => index));
     };
@@ -163,10 +165,11 @@
       });
       downloadCsv(`${anchor || node.dataset.plotlySource || "table"}.csv`, lines.join("\r\n"));
     });
-    const setVariant = values => {
-      if (!Array.isArray(values) || !values.every(Array.isArray)) return false;
-      base[0].values = values.map(column => column.slice());
-      return true;
+    // Button payloads may already be sorted, so the base comes from the original
+    // columns. Plotly clones buttons but keeps the args[0] object.
+    const setVariant = button => {
+      const source = variantColumns[variantButtons.findIndex(item => item.args[0] === button?.args?.[0])];
+      if (source) base[0].values = source.map(column => column.slice());
     };
     controls.append(label, direction, exportButton);
     node.parentNode?.insertBefore(controls, node);

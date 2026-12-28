@@ -22,17 +22,14 @@
       }
       const payload = data.pairs?.[`${pair[0]},${pair[1]}`];
       if (!payload) return;
-      window.Plotly.update(control.node, payload.traces, payload.layout);
-      const menus = control.menus();
+      // Plotly takes one array per attribute with an entry per trace, and leaves
+      // a trace unchanged where the entry is undefined.
+      const keys = new Set(payload.traces.flatMap(trace => Object.keys(trace)));
+      const traces = Object.fromEntries([...keys].map(key => [key, payload.traces.map(trace => trace[key])]));
+      window.Plotly.update(control.node, traces, payload.layout);
       if (swapped) {
         const index = numbers.indexOf(pair[other]);
-        recordButtonClick(control, other, index, menus[other]?.buttons?.[index]);
-      }
-      // Plotly's generic click handler identifies menus by object identity,
-      // which fails for cloned menu/button objects; fall back to button.args.
-      if (!menus.includes(event?.menu)) {
-        recordButtonClick(control, menuIndex, chosen, event.button);
-        writeFragment();
+        recordButtonClick(control, other, index, control.menus()[other]?.buttons?.[index]);
       }
     });
   }
