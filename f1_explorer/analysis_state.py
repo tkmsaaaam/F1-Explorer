@@ -222,6 +222,8 @@ def _source_paths(entrypoint: Path, repo_root: Path) -> list[Path]:
     candidates = [entrypoint, repo_root / "requirements.txt"]
     candidates.extend((repo_root / "f1_explorer").glob("**/*.py"))
     candidates.extend((repo_root / "templates").glob("**/*.html"))
+    # The browser runtime is inlined into every report.
+    candidates.extend((repo_root / "templates").glob("**/*.js"))
 
     unique: dict[str, Path] = {}
     for candidate in candidates:

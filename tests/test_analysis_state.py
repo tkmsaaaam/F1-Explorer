@@ -126,6 +126,19 @@ class AnalysisStateTest(unittest.TestCase):
         self.assertNotEqual(before.source_hash, after.source_hash)
         self.assertEqual(before.environment_hash, after.environment_hash)
 
+    def test_inlined_browser_runtime_is_part_of_the_source_hash(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = self._repo(Path(temporary))
+            runtime = root / "templates/report_runtime/02_table.js"
+            runtime.parent.mkdir(parents=True)
+            runtime.write_text("// before\n", encoding="utf-8")
+            before = self._fingerprint(root)
+            runtime.write_text("// after\n", encoding="utf-8")
+            after = self._fingerprint(root)
+
+        self.assertIn("templates/report_runtime/02_table.js", before.source_files)
+        self.assertNotEqual(before.source_hash, after.source_hash)
+
     def test_manifest_match_force_identity_and_missing_output(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = self._repo(Path(temporary) / "repo")
