@@ -200,6 +200,16 @@ known and unknown tyre compounds, the attack count shows the estimate from
 usable compounds with an asterisk. A missing lap-number or end-time column
 makes the completed-lap count unavailable.
 
+The teammate section compares the two cars of every team in the configured year,
+with separate totals for Qualifying, Sprint Qualifying, Race and Sprint.
+Qualifying uses the last segment in which both drivers set a time. Race
+head-to-heads count only events both drivers finished; retirements, non-starts,
+disqualifications, cars running but not classified and missing results are listed
+separately. Race pace is
+compared on the same lap and compound with tyre ages within three laps.
+Substitutions and mid-season moves form separate pairs. Set `Year` in
+`config.json` to generate another season.
+
 Race and Sprint gap tables use actual lap numbers from 1 through the last
 recorded lap across all drivers. Missing laps or comparison cars display `---`;
 the leader's gap to the car ahead is also `---`, while its gap to the leader is zero.

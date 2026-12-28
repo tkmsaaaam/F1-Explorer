@@ -20,6 +20,10 @@ from f1_explorer import config as config_module
 from f1_explorer.season_mileage import (
     Driver, SESSION_ROWS, WeekendMetrics, analyze_session, apply_driver_aliases, render_report_section, session_code,
 )
+from f1_explorer.visualizations.teammate import (
+    COMPARED_CODES, SessionRecord, collect_session, compare_teammates,
+)
+from f1_explorer.visualizations.teammate_report import build_gap_figure, render_teammate_section
 
 tracer = trace.get_tracer(__name__)
 
@@ -130,6 +134,19 @@ def __season_driver_order(year: int, drivers: dict[str, Driver], results: dict[i
     return [driver.key for driver in sorted(drivers.values(), key=sort_key)]
 
 
+def _points_table_order(drivers: dict[int, DriverResult], results: dict[int, Weekend],
+                        mileage_drivers: dict[str, Driver], column_order: list[str]) -> list[int]:
+    """Follow the shared driver order, then total points for drivers without lap data."""
+    rank = {mileage_drivers[key].number: index for index, key in enumerate(column_order)
+            if key in mileage_drivers}
+
+    def total(number: int) -> int:
+        name = drivers[number].Abbreviation
+        return sum(gp.get_point(name) + gp.get_sprint_point(name) for gp in results.values())
+
+    return sorted(drivers, key=lambda number: (rank.get(str(number), len(rank)), -total(number)))
+
+
 def _sprint_point_rows(results: dict[int, Weekend], schedule: EventSchedule) -> list[tuple[int, str]]:
     """List loaded sprint results in calendar order, using venue labels."""
     locations = {int(event.RoundNumber): str(event.Location)
@@ -181,13 +198,15 @@ def __line_plot(title: str, x: list[int], series: list[tuple[str, list[float], s
 def __save_season_report(year: int, image_dir: str, schedule: EventSchedule,
                          charts: list[tuple[str, go.Figure]], points: bytes | None,
                          log: structlog.stdlib.BoundLogger,
-                         mileage_html: str = "") -> None:
+                         mileage_html: str = "", *, teammate_html: str = "") -> None:
     """Write the season dashboard, keeping the generated charts self-contained."""
     report_dir = f"./reports/{year}"
     output_path = f"{report_dir}/season.html"
     sections: list[str] = []
     for index, (title, chart) in enumerate(charts):
         sections.append(f'<section><h2>{title}</h2>{__plot_html(chart, include_plotlyjs=index == 0)}</section>')
+    if teammate_html:
+        sections.append(teammate_html)
     if points is not None:
         encoded = base64.b64encode(points).decode("ascii")
         sections.append(f'<section><h2>Season summary</h2><img src="data:image/png;base64,{encoded}" alt="Season summary"></section>')
@@ -209,6 +228,34 @@ def __save_season_report(year: int, image_dir: str, schedule: EventSchedule,
     log.info("Saved season report", path=output_path)
 
 
+def _collect_teammates(session, round_number: int, event_name: str, code: str, provisional: bool,
+                       log: structlog.stdlib.BoundLogger) -> SessionRecord:
+    """Read results and laps separately so missing laps keep the result comparison."""
+    unavailable = SessionRecord(round_number, event_name, code)
+    try:
+        results = session.results
+    except DataNotLoadedError:
+        return unavailable
+    try:
+        laps = session.laps
+    except DataNotLoadedError:
+        laps = None
+    try:
+        return collect_session(round_number, event_name, code, results, laps, provisional=provisional)
+    except (TypeError, ValueError, KeyError) as exception:
+        log.warning("Could not compare teammates", event_name=event_name, session=code, reason=str(exception))
+        return unavailable
+
+
+def _teammate_section(sessions: list[SessionRecord], abbreviations: list[str], *,
+                      include_plotlyjs: bool) -> str:
+    """Compare teammates with drivers ordered as in the other season tables."""
+    pairs = compare_teammates(sessions, {name: rank for rank, name in enumerate(abbreviations)})
+    figure = build_gap_figure(pairs)
+    chart = "" if figure is None else __plot_html(figure, include_plotlyjs=include_plotlyjs)
+    return render_teammate_section(sessions, pairs, chart)
+
+
 @tracer.start_as_current_span("main")
 def __main():
     log = config_module.log()
@@ -225,6 +272,7 @@ def __main():
     results: dict[int, Weekend] = {}
     mileage_drivers = {}
     mileage_weekends: list[WeekendMetrics] = []
+    teammate_sessions: list[SessionRecord] = []
     identity_by_number = {}
     identity_history_by_number = {}
 
@@ -254,6 +302,9 @@ def __main():
             except (TypeError, ValueError, OverflowError):
                 pass
             any_started = True
+            if code in COMPARED_CODES:
+                # Stays as an unavailable session unless its results are collected below.
+                teammate_sessions.append(SessionRecord(round_number, str(event.EventName), code))
             try:
                 session = fastf1.get_session(config.get_year(), round_number, str(session_name))
                 session.load(laps=True, telemetry=False, weather=False, messages=True)
@@ -270,6 +321,9 @@ def __main():
                 provisional = not terminal and scheduled is not None and (
                     now - (scheduled.astimezone(now.tzinfo) if scheduled.tzinfo else scheduled.replace(tzinfo=now.tzinfo))
                 ).total_seconds() < 12 * 3600
+                if code in COMPARED_CODES:
+                    teammate_sessions[-1] = _collect_teammates(
+                        session, round_number, str(event.EventName), code, provisional, log)
                 identity_aliases = {}
                 found_drivers, found_metrics = analyze_session(
                     session, code, provisional=provisional,
@@ -322,10 +376,16 @@ def __main():
     base_dir: Final = f"./images/{config.get_year()}"
     column_order = __season_driver_order(config.get_year(), mileage_drivers, results, log)
     mileage_html = render_report_section(mileage_drivers, mileage_weekends, driver_order=column_order)
+    drivers_standing = _points_table_order(drivers, results, mileage_drivers, column_order)
+    abbreviations = [mileage_drivers[key].abbreviation for key in column_order if key in mileage_drivers]
+    abbreviations += [str(drivers[number].Abbreviation) for number in drivers_standing]
+    teammate_html = _teammate_section(teammate_sessions, list(dict.fromkeys(abbreviations)),
+                                      include_plotlyjs=len(results) == 0)
     if len(results) == 0:
         if config.get_year() > now.year and not mileage_weekends:
             return
-        __save_season_report(config.get_year(), base_dir, schedule, [], None, log, mileage_html)
+        __save_season_report(config.get_year(), base_dir, schedule, [], None, log, mileage_html,
+                             teammate_html=teammate_html)
         return
 
     x = sorted(results)
@@ -375,7 +435,6 @@ def __main():
     charts.append(('Grid to result', grid_to_result))
 
     values_map = {}
-    sum_map = {}
     color_map = {}
 
     color_master_map: Final = {1: 'gold', 2: 'silver', 3: 'darkgoldenrod', 4: '#4B0000', 5: '#660000', 6: '#800000',
@@ -413,8 +472,6 @@ def __main():
                 results[round_number].get_sprint_point(v.Abbreviation) for round_number, _ in sprint_rows
             ] + [""] + count_by_order
 
-        sum_map[k] = sum_point
-
         color_map[k] = ([color_master_map.get(
             results[i].get_position(v.Abbreviation), 'white'
         ) for i in x]
@@ -422,10 +479,6 @@ def __main():
                         + ['white'] * (len(summaries) - 1 + len(sprint_rows))
                         + ['lightgrey']
                         + ['white'] * len(one_to_ten))
-
-    column_rank = {mileage_drivers[key].number: rank for rank, key in enumerate(column_order)}
-    drivers_standing = sorted(sum_map, key=lambda number: (column_rank.get(str(number), len(column_rank)),
-                                                          -sum_map[number]))
 
     round_numbers = [x + summaries + list(range(1, len(sprint_rows) + 1)) + [""] + [f"{i}" for i in one_to_ten]]
     event_names = [
@@ -457,7 +510,8 @@ def __main():
 
     if config.get_year() > now.year:
         return
-    __save_season_report(config.get_year(), base_dir, schedule, charts, points, log, mileage_html)
+    __save_season_report(config.get_year(), base_dir, schedule, charts, points, log, mileage_html,
+                         teammate_html=teammate_html)
 
 
 if __name__ == "__main__":
