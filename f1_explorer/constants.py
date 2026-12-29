@@ -11,7 +11,7 @@ abbreviation: Final[dict[int, dict[int, str]]] = {
         4: "NOR",
         81: "PIA",
         31: "OCO",
-        87: "BER",
+        87: "BEA",
         14: "ALO",
         18: "STR",
         10: "GAS",
