@@ -11,6 +11,7 @@ from typing import Any
 import pandas as pd
 
 from f1_explorer.driver_numbers import driver_number_key
+from f1_explorer.session_quality import loaded_attribute
 
 
 _NUMERIC_TEXT = re.compile(r"[+-]?\d+(?:\.\d+)?")
@@ -43,8 +44,7 @@ def _positive_seconds(value: Any) -> float | None:
     return seconds if isfinite(seconds) and seconds > 0 else None
 
 
-def _driver_label(source: dict[str, Any], number: str | None) -> str:
-    code = source.get("Driver")
+def _driver_label(code: Any, number: str | None) -> str:
     code = "" if code is None or pd.isna(code) else str(code).strip()
     if number and code and code != number:
         return f"{code}（#{number}）"
@@ -64,7 +64,7 @@ def key_metrics(session: Any) -> dict[str, str]:
     are counted separately so the reported total remains explicit.
     """
 
-    laps = getattr(session, "laps", None)
+    laps = loaded_attribute(session, "laps")
     if not isinstance(laps, pd.DataFrame) or laps.empty:
         return {}
 
@@ -97,19 +97,21 @@ def key_metrics(session: Any) -> dict[str, str]:
             except (TypeError, ValueError):
                 lap_text = ""
             sectors = tuple(_positive_seconds(row.get(column)) for column, _ in _SECTOR_COLUMNS)
-            valid.append(_TimedLap(seconds, number or "", _driver_label(row, number), lap_text, sectors))
+            valid.append(_TimedLap(seconds, number or "", _driver_label(row.get("Driver"), number), lap_text, sectors))
 
     metrics: dict[str, str] = {}
     if valid:
         fastest = min(valid, key=lambda item: (item.seconds, item.number))
         metrics["最速ラップ"] = f"{fastest.label} {_format_seconds(fastest.seconds)}{fastest.lap_number}"
 
-    results = getattr(session, "results", None)
+    results = loaded_attribute(session, "results")
     if isinstance(results, pd.DataFrame) and not results.empty and {"Position", "DriverNumber"} <= set(results.columns):
         positions = pd.to_numeric(results["Position"], errors="coerce")
-        winner = results.loc[positions == 1, ["DriverNumber", "Driver"]].to_dict("records")
+        winner = results.loc[positions == 1].to_dict("records")
         if winner:
-            metrics["1位"] = _driver_label(winner[0], driver_number_key(winner[0].get("DriverNumber")))
+            # Results name the driver code "Abbreviation"; laps name it "Driver".
+            metrics["1位"] = _driver_label(winner[0].get("Abbreviation"),
+                                           driver_number_key(winner[0].get("DriverNumber")))
 
     timed = f"{len(valid)} / {total} 周"
     if unknown_deleted:
