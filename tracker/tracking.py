@@ -197,7 +197,7 @@ class Race:
                 if iva is not None and iva and 'L' not in iva:
                     if len(driver_laps) == 0:
                         driver_laps[0] = Lap()
-                    self.get_max_lap(driver_number).set_gap_to_top(str_to_seconds(iva.replace("+", "")))
+                    self.get_max_lap(driver_number).set_gap_to_ahead(str_to_seconds(iva.replace("+", "")))
 
     def handle_timing_app_data(self, data):
         """Process timing app data: stint and compound information.
