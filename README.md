@@ -36,6 +36,8 @@ The repository is organized into the following components:
 
 * **[live.py](live.py)**: Subscribes to the live data stream during race sessions, receiving JSON-like text information.
 * **[tracker/](tracker)**: Contains tools to parse the data received by live.py and visualize it as graphs in real-time.
+  Driver labels, colors and line styles follow the year of the received timestamps, so replays keep their own season.
+  Cars missing from `f1_explorer/constants.py` are drawn as solid gray lines labeled with the car number.
 
 ---
 

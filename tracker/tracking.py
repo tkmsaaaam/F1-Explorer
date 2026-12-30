@@ -59,6 +59,7 @@ class Race:
         __laptime_map: Map of driver number -> lap number -> Lap object.
         __stints_map: Map of driver number -> stint number -> Stint object.
         __weather_map: Map of timestamp -> Weather object.
+        __year: Season of the received data, taken from the latest message timestamp.
         __config: Configuration object for logging and output paths.
     """
 
@@ -71,7 +72,16 @@ class Race:
         self.__laptime_map: dict[int, dict[int, Lap]] = {}
         self.__stints_map: dict[int, dict[int, Stint]] = {}
         self.__weather_map: dict[datetime.datetime, Weather] = {}
+        self.__year: int | None = None
         self.__config = config
+
+    def get_year(self) -> int | None:
+        """Get the season of the received data.
+
+        Returns:
+            The year of the latest valid message timestamp, or None before one arrives.
+        """
+        return self.__year
 
     def get_laptime_map(self):
         """Get the lap times map.
@@ -293,17 +303,36 @@ class Race:
         except (json.JSONDecodeError, ValueError):
             self.get_config().get_log().warning(f"Json parse error {message}")
             return
+        timestamp = message_time(msg)
+        if timestamp is not None:
+            # The received season, not the current year, so replays keep their own drivers.
+            self.__year = timestamp.year
         category = msg[0]
         if category == "TimingAppData":
             self.handle_timing_app_data(msg[1])
         if category == "TimingData":
             self.handle_timing_data(msg[1])
-        if category == "WeatherData":
-            self.handle_weather(msg[1], datetime.datetime.fromisoformat(msg[2].replace("Z", "+00:00")))
+        if category == "WeatherData" and timestamp is not None:
+            self.handle_weather(msg[1], timestamp)
         if category == "RaceControlMessages":
             handle_race_control(msg[2], msg[1], self.get_config().get_logs_path())
         if category == "TrackStatus":
             handle_track_status(msg[2], msg[1], self.get_config().get_logs_path())
+
+
+def message_time(msg) -> datetime.datetime | None:
+    """Read a message's timestamp.
+
+    Args:
+        msg: Parsed message in the form [category, data, timestamp, ...].
+
+    Returns:
+        The timestamp, or None when it is missing or invalid, as in subscription snapshots.
+    """
+    try:
+        return datetime.datetime.fromisoformat(msg[2])
+    except (IndexError, TypeError, ValueError):
+        return None
 
 
 def str_to_seconds(param: str) -> float:
@@ -436,10 +465,10 @@ def __main():
                 key=lambda car: race.get_laptime_map()[car][max(race.get_laptime_map()[car].keys())].get_position()
             )
             plotter.plot_tyres(race.get_stints_map(), order)
-            plotter.plot_gap_to_ahead(race.get_laptime_map(), "gap_ahead", 6)
-            plotter.plot_gap_to_top(race.get_laptime_map(), "gap_top", 30)
-            plotter.plot_positions(race.get_laptime_map(), "position")
-            plotter.plot_laptime(race.get_laptime_map(), "laptime", 7)
+            plotter.plot_gap_to_ahead(race.get_laptime_map(), "gap_ahead", 6, race.get_year())
+            plotter.plot_gap_to_top(race.get_laptime_map(), "gap_top", 30, race.get_year())
+            plotter.plot_positions(race.get_laptime_map(), "position", race.get_year())
+            plotter.plot_laptime(race.get_laptime_map(), "laptime", 7, race.get_year())
             plotter.plot_laptime_diff(race.get_laptime_map(), order, "laptime_diffs")
 
             plotter.plot_weather(race.get_weather_map())

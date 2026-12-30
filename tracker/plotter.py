@@ -7,6 +7,7 @@ from matplotlib import pyplot
 from plotly import graph_objects
 
 from f1_explorer import constants
+from f1_explorer.visualizations.style import driver_linestyle
 from tracker.domain.lap import Lap
 from tracker.domain.stint import Stint
 from tracker.domain.weather import Weather
@@ -25,12 +26,11 @@ logs_path: Final = results_path + "/logs"
 images_path: Final = results_path + "/images"
 
 
-def set_style(no: int) -> dict[str, str]:
-    year = datetime.datetime.now().year
-    style = {"color": constants.team_color[year].get(no, '#808080'),
-             "linestyle": "solid" if constants.camera[year].get(no, 'black') == "black" else "dashed",
-             "label": constants.abbreviation[year].get(no, 'UNDEFINED'), "linewidth": "1"}
-    return style
+def set_style(no: int, year: int | None) -> dict[str, str]:
+    """Return the line style of a car, with neutral defaults for an unknown season or number."""
+    return {"color": constants.team_color.get(year, {}).get(no, '#808080'),
+            "linestyle": driver_linestyle(year, no),
+            "label": constants.abbreviation.get(year, {}).get(no, f'#{no}'), "linewidth": "1"}
 
 
 def plot_tyres(stint_map: dict[int, dict[int, Stint]], order: list[int]):
@@ -72,10 +72,10 @@ def plot_tyres(stint_map: dict[int, dict[int, Stint]], order: list[int]):
     pyplot.close(fig)
 
 
-def plot_gap_to_top(dicts: dict[int, dict[int, Lap]], filename: str, d: int):
+def plot_gap_to_top(dicts: dict[int, dict[int, Lap]], filename: str, d: int, year: int | None):
     fig, ax = pyplot.subplots(figsize=(12.8, 7.2), dpi=150, layout='tight')
     for no, data in dicts.items():
-        style = set_style(no)
+        style = set_style(no, year)
         x = sorted(list(data.keys()))
         y = [data[i].get_gap_to_top() for i in x]
         ax.plot(x, y, **style)
@@ -96,10 +96,10 @@ def plot_gap_to_top(dicts: dict[int, dict[int, Lap]], filename: str, d: int):
         pyplot.close(fig)
 
 
-def plot_gap_to_ahead(dicts: dict[int, dict[int, Lap]], filename: str, d: int):
+def plot_gap_to_ahead(dicts: dict[int, dict[int, Lap]], filename: str, d: int, year: int | None):
     fig, ax = pyplot.subplots(figsize=(12.8, 7.2), dpi=150, layout='tight')
     for no, data in dicts.items():
-        style = set_style(no)
+        style = set_style(no, year)
         x = sorted(list(data.keys()))
         y = [data[i].get_gap_to_ahead() for i in x]
         ax.plot(x, y, **style)
@@ -120,10 +120,10 @@ def plot_gap_to_ahead(dicts: dict[int, dict[int, Lap]], filename: str, d: int):
         pyplot.close(fig)
 
 
-def plot_positions(dicts: dict[int, dict[int, Lap]], filename: str):
+def plot_positions(dicts: dict[int, dict[int, Lap]], filename: str, year: int | None):
     fig, ax = pyplot.subplots(figsize=(12.8, 7.2), dpi=150, layout='tight')
     for no, data in dicts.items():
-        style = set_style(no)
+        style = set_style(no, year)
         x = sorted(list(data.keys()))
         y = [data[i].get_position() for i in x]
         ax.plot(x, y, **style)
@@ -137,11 +137,11 @@ def plot_positions(dicts: dict[int, dict[int, Lap]], filename: str):
     pyplot.close(fig)
 
 
-def plot_laptime(dicts: dict[int, dict[int, Lap]], filename: str, d: int):
+def plot_laptime(dicts: dict[int, dict[int, Lap]], filename: str, d: int, year: int | None):
     fig, ax = pyplot.subplots(figsize=(12.8, 7.2), dpi=150, layout='tight')
     all_y = []
     for no, data in dicts.items():
-        style = set_style(no)
+        style = set_style(no, year)
 
         x = []
         y = []
