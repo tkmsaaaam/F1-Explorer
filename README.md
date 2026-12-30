@@ -104,21 +104,23 @@ deprecation warnings fail the test run.
 
 ### Local offline regression tests
 
-Run this suite in its own process from the repository root. Ordinary pytest
-discovery excludes it. Use only a trusted FastF1 cache because FastF1 reads
-pickled data. Stop cache writers before copying and allow about 2 GB of
-temporary disk space for the current snapshot.
+Run these suites in their own processes from the repository root. Ordinary
+pytest discovery excludes them. Use only a trusted FastF1 cache because FastF1
+reads pickled data. Stop cache writers before copying and allow about 2 GB of
+temporary disk space per process for the current snapshot.
 
 ```bash
 MPLBACKEND=Agg .venv/bin/python -m pytest tests/real_data/regression.py -q -W error::DeprecationWarning
+MPLBACKEND=Agg .venv/bin/python -m pytest tests/real_data/reports.py -q -W error::DeprecationWarning
 ```
 
-For each case the fixture copies the HTTP database and one session directory
-from `cache/` into a fresh temporary directory. It enables FastF1 offline mode
-and blocks DNS lookups and socket connections. Missing cache inputs fail the
-check. No personal `config.json` is needed.
+Each case copies the HTTP database and the cached sessions it needs from
+`cache/` into a fresh temporary directory. The fixture enables FastF1 offline
+mode and blocks DNS lookups and socket connections. Missing cache inputs fail
+the check. No personal `config.json` is needed.
 
-[Expected results](tests/real_data/expected.json) pair the FastF1 and pandas
+`regression.py` checks metric calculations. Its
+[expected results](tests/real_data/expected.json) pair the FastF1 and pandas
 versions and parsed cache SHA-256 with report metrics. The 2026 Abu Dhabi
 weekend covers deleted laps and personal bests, including PIA's valid FP2
 1:26.055. Practice and qualifying use fixed distance boundaries to check
@@ -126,6 +128,19 @@ interpolated segment times. Weather checks compare plotted UTC timestamps
 and values before conversion to Plotly. The cached Abu Dhabi race lacks weather,
 so it checks chart omission. The Dutch Sprint covers rain and the Italian
 race covers red flags, SC/VSC, lapped cars and retirements.
+
+`reports.py` runs the real entrypoints in a temporary directory and reads the
+written HTML back. It takes about four minutes; add `-k "Miami and Race"` or
+another case name to split the run across processes. Its
+[expected results](tests/real_data/expected_reports.json) hold the headline
+metrics, every card with its trace count, and the cells of R-18, R-20, R-21,
+P-32 and Q-27 for each menu entry: the leading rows plus a SHA-256 of all rows.
+R-19 is sampled for two pairs. The 2026 Miami weekend covers practice,
+qualifying with a disqualified car, the race, and the season page's teammate
+comparison; Singapore Sprint Qualifying covers outdated official times.
+Mini-segment boundaries are fixed because they cannot be estimated offline, so
+their estimation is not covered. PNG export needs the local Chrome that Kaleido
+uses.
 
 If the input version changes, review the cache changes and the new metrics
 before updating the corresponding baseline together. Keep raw caches local.
