@@ -456,6 +456,25 @@ class SeasonMileageTests(unittest.TestCase):
         self.assertIn("<th>Q1</th><td>未参加</td>", season_tables)
         self.assertIn("<th>SQ1</th><td>取得失敗", season_tables)
 
+    def test_only_recent_unfinished_sessions_are_provisional(self):
+        now = pandas.Timestamp("2026-05-03 12:00", tz="Asia/Tokyo").to_pydatetime()
+        final = "Started Finished Finalised Ends"
+        cases = [
+            ("Race", "Started Aborted Started Inactive", "2026-05-03 02:00+00:00", True),
+            ("Race", final, "2026-05-03 02:00+00:00", False),
+            ("Race", "Started", "2026-05-02 15:00:01+00:00", True),
+            ("Race", "Started", "2026-05-02 15:00+00:00", False),
+            ("Race", "Started", "2026-05-03 11:00", True),
+            ("Race", "Started", None, False),
+            ("Qualifying", "Started Finished", "2026-05-03 02:00+00:00", True),
+        ]
+        for name, statuses, scheduled, expected in cases:
+            with self.subTest(name=name, statuses=statuses, scheduled=scheduled):
+                session = SimpleNamespace(
+                    name=name, session_status=pandas.DataFrame({"Status": statuses.split()}))
+                start = None if scheduled is None else pandas.Timestamp(scheduled).to_pydatetime()
+                self.assertIs(analyze_season._is_provisional(session, start, now), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

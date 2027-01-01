@@ -17,6 +17,7 @@ from opentelemetry import trace
 
 from f1_explorer import constants
 from f1_explorer import config as config_module
+from f1_explorer.analysis_state import session_is_finished
 from f1_explorer.season_mileage import (
     Driver, SESSION_ROWS, WeekendMetrics, analyze_session, apply_driver_aliases, render_report_section, session_code,
 )
@@ -84,6 +85,15 @@ class Weekend:
         if abbreviation in self.__sprint_point:
             return self.__sprint_point[abbreviation]
         return 0
+
+
+def _is_provisional(session: fastf1.core.Session, scheduled: datetime.datetime | None,
+                    now: datetime.datetime) -> bool:
+    """Return whether an unfinished session was scheduled to start within the last 12 hours."""
+    if scheduled is None or session_is_finished(session):
+        return False
+    start = scheduled.astimezone(now.tzinfo) if scheduled.tzinfo else scheduled.replace(tzinfo=now.tzinfo)
+    return now - start < datetime.timedelta(hours=12)
 
 
 def get_color(v: DriverResult) -> str:
@@ -313,14 +323,7 @@ def __main():
                         result_tables[code] = session.results
                     except DataNotLoadedError:
                         log.warning("Session results unavailable", event_name=str(event.EventName), session=code)
-                terminal = False
-                status_data = getattr(session, "session_status", None)
-                if status_data is not None and not status_data.empty:
-                    last_status = str(status_data.iloc[-1].get("Status", ""))
-                    terminal = last_status in {"Finished", "Finalised", "Ends", "Inactive"}
-                provisional = not terminal and scheduled is not None and (
-                    now - (scheduled.astimezone(now.tzinfo) if scheduled.tzinfo else scheduled.replace(tzinfo=now.tzinfo))
-                ).total_seconds() < 12 * 3600
+                provisional = _is_provisional(session, scheduled, now)
                 if code in COMPARED_CODES:
                     teammate_sessions[-1] = _collect_teammates(
                         session, round_number, str(event.EventName), code, provisional, log)

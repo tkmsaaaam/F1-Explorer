@@ -130,14 +130,16 @@ so it checks chart omission. The Dutch Sprint covers rain and the Italian
 race covers red flags, SC/VSC, lapped cars and retirements.
 
 `reports.py` runs the real entrypoints in a temporary directory and reads the
-written HTML back. It takes about four minutes; add `-k "Miami and Race"` or
+written HTML back. It takes several minutes; add `-k "Miami and Race"` or
 another case name to split the run across processes. Its
 [expected results](tests/real_data/expected_reports.json) hold the headline
 metrics, every card with its trace count, and the cells of R-18, R-20, R-21,
 P-32 and Q-27 for each menu entry: the leading rows plus a SHA-256 of all rows.
 R-19 is sampled for two pairs. The 2026 Miami weekend covers practice,
 qualifying with a disqualified car, the race, and the season page's teammate
-comparison; Singapore Sprint Qualifying covers outdated official times.
+comparison; Singapore Sprint Qualifying covers outdated official times. Each
+session case also runs its entrypoint again and requires the unchanged report
+to be reused.
 Mini-segment boundaries are fixed because they cannot be estimated offline, so
 their estimation is not covered. PNG export needs the local Chrome that Kaleido
 uses.
@@ -319,9 +321,13 @@ run `python -m f1_explorer.visualizations.report_index` from the repository root
 
 The **データ品質** panel above the navigation shows the last session status,
 deleted laps, cars with nonempty telemetry and position data, timed weather
-observations, and the source of mini-segment boundaries. Only a final
-`Finished` status is marked 確定. This describes session timing, not the
-outcome of subsequent steward decisions. Race and Sprint do not use boundaries.
+observations, and the source of mini-segment boundaries. The session is marked
+確定 when its status sequence ends with `Finalised`, or with `Ends` directly
+after `Finished` or `Finalised`. A last status of `Finished` is also 確定 except
+in Qualifying and Sprint Qualifying, where Q1 and Q2 end with the same status
+before the next segment starts. Anything else, including a red flag or a break
+that was the last recorded status, is 未確定. This describes session timing, not
+the outcome of subsequent steward decisions. Race and Sprint do not use boundaries.
 
 The header gives the HTML generation time. The panel shows when FastF1
 finished loading the session (including cache reads) in UTC, plus Python,
@@ -561,8 +567,8 @@ or an unchanged report). Future sessions are skipped before loading lap data,
 using the selected session's scheduled UTC start. In 2023, `SQ` selects the
 session FastF1 calls Sprint Shootout. For an existing session, each command
 loads FastF1 data before checking whether the report can be reused.
-A report is reusable only when the final loaded
-session status is `Finished`, its normalized event/results/laps/weather/status/
+A report is reusable only when the loaded session is 確定 as described in
+[Session data quality](#session-data-quality), its normalized event/results/laps/weather/status/
 track-status/car/position inputs and timing stream origin match the successful
 manifest, and every recorded output still exists. Reuse also requires matching analysis source,
 Python and installed dependency versions, and the year/round/session/entrypoint
@@ -580,7 +586,7 @@ records, driver column order, and set allocations. When a started session's
 tyre input cannot be verified, the analyzer regenerates the report with the
 available records and does not create a reusable success manifest.
 
-Missing or unsupported inputs and non-finished sessions are analyzed
+Missing or unsupported inputs and sessions that are not 確定 are analyzed
 again and do not create a reusable success manifest. Input comparison covers
 the data FastF1 returned; it cannot detect upstream corrections that FastF1 has
 not fetched, and offline use cannot fetch them. `--force` always re-analyzes the
@@ -661,7 +667,7 @@ appropriate analyzer in the same copy, using the same `./cache`:
 Use `analyze_practice.py` for Practice or `analyze_race.py` for Race/Sprint.
 The new process reuses the refreshed cache without inheriting the prefetch
 process's force-renew flag. Confirm that the report's `.analysis-manifest.json`
-was written: a reusable success requires final status `Finished`, a complete
+was written: a reusable success requires a 確定 session, a complete
 input fingerprint, and all recorded outputs. An unchanged fingerprint is
 expected when the provider has made no correction. The resulting reports stay
 in the temporary copy until you explicitly copy them elsewhere.

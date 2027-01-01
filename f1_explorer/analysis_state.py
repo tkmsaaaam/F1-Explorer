@@ -26,6 +26,8 @@ import math
 import numpy as np
 import pandas as pd
 
+from f1_explorer.sessions import SessionCategory, session_definition
+
 
 SCHEMA_VERSION = 4
 MANIFEST_FILENAME = ".analysis-manifest.json"
@@ -203,19 +205,37 @@ def session_input_fingerprint(session: object, *, include_messages: bool) -> dic
             "fastf1_version": getattr(fastf1, "__version__", MISSING_VERSION)}
 
 
-def session_final_status(session: object) -> str | None:
+def _session_statuses(session: object) -> list[object]:
     try:
         status = getattr(session, "session_status", None)
     except Exception:
-        return None
-    if not isinstance(status, pd.DataFrame) or status.empty or "Status" not in status:
-        return None
-    final_status = status["Status"].iloc[-1]
-    return final_status if isinstance(final_status, str) else None
+        return []
+    if not isinstance(status, pd.DataFrame) or "Status" not in status:
+        return []
+    return list(status["Status"])
+
+
+def session_final_status(session: object) -> str | None:
+    statuses = _session_statuses(session)
+    return statuses[-1] if statuses and isinstance(statuses[-1], str) else None
 
 
 def session_is_finished(session: object) -> bool:
-    return (session_final_status(session) or "").casefold() == "finished"
+    """Return whether the last recorded status shows that no running can follow.
+
+    The feed closes a session with ``Finished``, ``Finalised``, ``Ends``, or
+    with ``Aborted``, ``Finalised``, ``Ends`` when a red flag is not lifted.
+    In qualifying, Q1 and Q2 also end with ``Finished`` and stay there for
+    several minutes, so ``Finished`` alone is not final for that category.
+    ``Ends`` counts only directly after ``Finished`` or ``Finalised``.
+    """
+    statuses = [value.strip().casefold() if isinstance(value, str) else ""
+                for value in _session_statuses(session)]
+    last = next((value for value in reversed(statuses) if value != "ends"), None)
+    if last == "finished" and statuses[-1] != "ends":
+        definition = session_definition(getattr(session, "name", ""))
+        return definition is None or definition.category != SessionCategory.Qualifying
+    return last in {"finished", "finalised"}
 
 
 def _source_paths(entrypoint: Path, repo_root: Path) -> list[Path]:

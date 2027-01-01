@@ -12,7 +12,7 @@ from typing import Any, Iterator
 import fastf1
 import pandas as pd
 
-from f1_explorer.analysis_state import session_final_status
+from f1_explorer.analysis_state import session_final_status, session_is_finished
 from f1_explorer.session_quality import collect_quality
 from f1_explorer.visualizations.omissions import figure_omissions
 
@@ -48,7 +48,7 @@ def render_quality(session: Any, items: list[Any], loaded_at: datetime,
                    separator_source: str | None, corrections: list[str] | None, segment_reason: str) -> str:
     summary, details = collect_quality(session)
     status = session_final_status(session)
-    state = "確定" if status and status.casefold() == "finished" else "未確定"
+    state = "確定" if session_is_finished(session) else "未確定"
     if segment_reason:
         separator_source = "unavailable"
     fields = {

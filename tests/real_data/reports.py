@@ -16,6 +16,7 @@ import analyze_qualifying
 import analyze_race
 import analyze_season
 from f1_explorer import config as config_module
+from f1_explorer.analysis_state import manifest_path
 
 from .inputs import input_identity
 from .report_metrics import report_metrics, season_metrics
@@ -65,7 +66,15 @@ def test_session_report(case, workspace):
     identity, _ = workspace(baseline["path"], code)
     assert identity == baseline["input"], f"{case}: cache or dependency version changed"
     assert ENTRYPOINTS[code].main() == 0
-    assert report_metrics(_written_html("*/*/report.html")) == baseline["expected"]
+    html = _written_html("*/*/report.html")
+    assert report_metrics(html) == baseline["expected"]
+    assert ">確定（Ends）" in html
+    # The manifest must identify the same inputs when they are loaded again.
+    report, = Path("reports/2026").glob("*/*/report.html")
+    assert manifest_path(report.parent).is_file()
+    written_at = report.stat().st_mtime_ns
+    assert ENTRYPOINTS[code].main() == 0
+    assert report.stat().st_mtime_ns == written_at, f"{case}: unchanged report was not reused"
 
 
 @pytest.mark.parametrize("case", [case for case in CASES if CASES[case]["session"] == "season"])

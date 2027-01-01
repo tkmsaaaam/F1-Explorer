@@ -189,8 +189,8 @@ def test_entrypoint_loads_only_after_scheduled_start(monkeypatch, tmp_path, year
 
 
 @pytest.mark.parametrize("force", [False, True], ids=["normal", "force"])
-@pytest.mark.parametrize("status", ["Ends", "Started", None, "Finished"],
-                         ids=["ends", "started", "unknown", "finished-hash-failure"])
+@pytest.mark.parametrize("status", ["Ends", "Started", None, "Finalised"],
+                         ids=["ends", "started", "unknown", "finalised-hash-failure"])
 def test_unfinished_or_unhashable_input_writes_report_without_success_manifest(analysis, force, status):
     analysis.session.session_status = pd.DataFrame({"Status": [status]})
     session_pipeline.session_is_finished.side_effect = session_is_finished
@@ -200,7 +200,7 @@ def test_unfinished_or_unhashable_input_writes_report_without_success_manifest(a
 
     assert analysis.module.main(force=force) == 0
 
-    if status == "Finished":
+    if status == "Finalised":
         session_pipeline.session_input_fingerprint.assert_called_once_with(
             analysis.session, include_messages=True)
     else:
@@ -613,7 +613,7 @@ def test_session_report_quality_uses_loaded_session_and_escapes_details(analysis
 
     logger = logging.getLogger("fastf1.fastf1.core")
     analysis.session.load.side_effect = lambda: logger.warning("Fixed incorrect tyre stint information for driver '81'")
-    analysis.session.session_status = pd.DataFrame({"Status": ["Started", "Finished"]})
+    analysis.session.session_status = pd.DataFrame({"Status": ["Started", "Finished", "Finalised", "Ends"]})
     analysis.session.laps = pd.DataFrame({"Driver": ["<PIA>"], "LapNumber": [8], "Deleted": [True]})
     analysis.session.race_control_messages = pd.DataFrame({"Message": ["DELETED"]})
     analysis.report.write = report_module.SessionReport.write.__get__(analysis.report)
@@ -623,7 +623,7 @@ def test_session_report_quality_uses_loaded_session_and_escapes_details(analysis
     assert analysis.module.main() == 0
     html = (analysis.report_dir / "report.html").read_text()
     panel = html.split("<nav>")[0]
-    assert "データ品質" in panel and "確定（Finished）" in panel
+    assert "データ品質" in panel and ">確定（Ends）" in panel
     assert "読込完了" in panel and "Generated:" in panel
     assert all(name in panel for name in ("Python ", "FastF1 ", "pandas "))
     assert "FastF1 の LapNumber" in panel

@@ -294,8 +294,6 @@ class AnalysisStateTest(unittest.TestCase):
         self.assertIsNotNone(first)
         session.laps.loc[4, "Value"] = 2.0
         self.assertNotEqual(first["hash"], session_input_fingerprint(session, include_messages=True)["hash"])
-        session.session_status = pd.DataFrame({"Status": ["Finalised"]})
-        self.assertFalse(session_is_finished(session))
         session.session_status = pd.DataFrame()
         self.assertFalse(session_is_finished(session))
         del session.results
@@ -314,6 +312,48 @@ class AnalysisStateTest(unittest.TestCase):
             if name != "results":
                 setattr(broken, name, value)
         self.assertIsNone(session_input_fingerprint(broken, include_messages=True))
+
+    def test_finished_gate_follows_recorded_status_sequences(self) -> None:
+        from types import SimpleNamespace
+
+        from f1_explorer.analysis_state import session_is_finished
+
+        segment = "Started Finished Inactive "
+        cases = [
+            ("Practice 1", "Inactive Started Finished Finalised Ends", True),
+            ("Practice 1", "Inactive Started Aborted Finalised Ends", True),
+            ("Practice 1", "Inactive Started Finished", True),
+            ("Practice 1", "Inactive Started Finished Ends", True),
+            ("Practice 1", "Inactive Started Aborted", False),
+            ("Practice 1", "Inactive Started Aborted Inactive", False),
+            ("Practice 1", "Inactive Started Ends", False),
+            ("Practice 1", "Inactive Started Aborted Ends", False),
+            ("Practice 1", "Started Finished Started Ends", False),
+            ("Practice 1", "Ends", False),
+            ("Race", "Inactive Started Aborted Started Finished Finalised Ends", True),
+            ("Race", "Inactive Started Aborted Started Inactive", False),
+            ("Race", "Inactive Started FINISHED", True),
+            ("Sprint", "Inactive Started Finished Finalised", True),
+            # Q1 and Q2 stay at Finished until the next segment is announced.
+            ("Qualifying", "Inactive Started Finished", False),
+            ("Qualifying", "Inactive " + segment + "Started Finished", False),
+            ("Qualifying", "Inactive " + segment, False),
+            ("Qualifying", "Inactive " + segment * 2 + "Started Finished", False),
+            ("Qualifying", "Inactive " + segment * 2 + "Started Finished Finalised", True),
+            ("Qualifying", "Inactive " + segment * 2 + "Started Finished Finalised Ends", True),
+            ("Qualifying", "Inactive " + segment * 2 + "Started Finished Ends", True),
+            ("Sprint Qualifying", "Inactive Started Finished", False),
+            ("Sprint Shootout", "Inactive Started Finished", False),
+        ]
+        for name, statuses, expected in cases:
+            with self.subTest(name=name, statuses=statuses):
+                session = SimpleNamespace(
+                    name=name, session_status=pd.DataFrame({"Status": statuses.split()}))
+                self.assertIs(session_is_finished(session), expected)
+        for value in (None, pd.NA, float("nan")):
+            with self.subTest(value=value):
+                session = SimpleNamespace(name="Race", session_status=pd.DataFrame({"Status": ["Finished", value]}))
+                self.assertFalse(session_is_finished(session))
 
     def test_each_raw_session_component_changes_the_fingerprint(self) -> None:
         from f1_explorer.analysis_state import session_input_fingerprint
