@@ -96,8 +96,8 @@ def test_figure_reuses_captured_driver_column_order() -> None:
 
 def test_tyre_snapshot_reuses_current_session_skips_future_and_loads_started_siblings() -> None:
     current = _FakeWeekendSession("Practice 1")
-    future = _FakeWeekendSession("Practice 2", date=weekend.datetime.datetime(2027, 1, 1),
-                                 abbreviations=("AAA", "BBB"))
+    tomorrow = pd.Timestamp.now("UTC").tz_localize(None) + pd.Timedelta(days=1)
+    future = _FakeWeekendSession("Practice 2", date=tomorrow, abbreviations=("AAA", "BBB"))
     qualifying = _FakeWeekendSession("Qualifying", abbreviations=("AAA", "BBB"))
     race = _FakeWeekendSession("Race", status="Started", abbreviations=("AAA",))
     event = _FakeEvent(["Practice 1", "Practice 2", "Qualifying", "Race"])
