@@ -22,6 +22,7 @@ from f1_explorer.visualizations.report import current_report
 from f1_explorer.visualizations import report as report_module
 from f1_explorer.visualizations import run_volume
 from f1_explorer.analysis_state import Fingerprint, manifest_path, session_is_finished
+from f1_explorer.circuit import circuit_info_or_none
 from f1_explorer.visualizations import weekend
 from f1_explorer.visualizations.output import session_report_dir
 
@@ -641,3 +642,21 @@ def test_unavailable_tyre_warnings_are_recorded_in_report_and_reuse_inputs(analy
         assert analysis.module.main() == 0
     assert "警告ログが無効" in (analysis.report_dir / "report.html").read_text()
     assert session_pipeline.should_skip.call_args.kwargs["session_input"]["tyre_corrections"] is None
+
+
+@pytest.mark.parametrize("failure", [{"side_effect": ConnectionError("offline")}, {"return_value": None}],
+                         ids=["exception", "no-data"])
+def test_report_without_circuit_info_is_not_reusable(analysis, failure):
+    def draw(*args, **kwargs):
+        circuit_info_or_none(analysis.session, analysis.log)
+
+    analysis.module.run_volume.plot_laptime.side_effect = draw
+    analysis.session.get_circuit_info.configure_mock(**failure)
+    assert analysis.module.main() == 0
+    analysis.report.write.assert_called_once_with(scan_existing=False)
+    assert not manifest_path(analysis.report_dir).exists()
+    analysis.manifest.assert_not_called()
+
+    analysis.session.get_circuit_info.configure_mock(side_effect=None, return_value=SimpleNamespace())
+    assert analysis.module.main() == 0
+    analysis.manifest.assert_called_once()

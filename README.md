@@ -596,7 +596,9 @@ for explicit report rebuilds. Optional chart omissions and separator-save
 warnings are recoverable. If Practice or Qualifying uses estimated boundaries
 and the save fails or is skipped because another value was saved, the report
 remains available. The analyzer omits the success manifest so the next run
-regenerates the report with the current settings.
+regenerates the report with the current settings. It also omits the manifest
+when circuit information was unavailable while drawing the charts, so the next
+run can add the corner annotations, maps and tables that were left out.
 
 ### Refreshing source data
 

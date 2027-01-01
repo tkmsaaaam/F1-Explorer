@@ -13,6 +13,7 @@ from f1_explorer.analysis_state import (
     build_fingerprint, invalidate_success_manifest, manifest_path, should_skip,
     write_success_manifest, session_input_fingerprint, session_is_finished,
 )
+from f1_explorer.circuit import circuit_info_failures
 from f1_explorer.config import CONFIG_PATH
 from f1_explorer.sessions import SESSION_TABLE, fastf1_identifier
 from f1_explorer.separator_estimator import persist_resolution, resolve_separators
@@ -151,7 +152,8 @@ def run_session(
             report.separator_note = "ミニセグメント境界を再推定できなかったため、この開催の保存値を境界候補に選びました。"
     with report:
         config.set_attribute_to_span()
-        extra_outputs = figures(session, config, log, output_dir)
+        with circuit_info_failures() as circuit_failures:
+            extra_outputs = figures(session, config, log, output_dir)
         weekend.save_tyre_figure(tyre_snapshot.aggregate, log)
         report.write(scan_existing=False)
         persisted = False
@@ -165,6 +167,11 @@ def run_session(
             if separator_resolution.pending_save and not persisted:
                 # The config hash cannot identify the boundaries used in this report.
                 return 0
+        if circuit_failures:
+            # The input hash does not cover circuit data, so a success manifest
+            # would keep the incomplete report after the data becomes available.
+            log.warning("report is not reusable; circuit info was unavailable", reason=circuit_failures[0])
+            return 0
         if complete and session_input is not None:
             if persisted:
                 # A successful save is the only thing that changes the
