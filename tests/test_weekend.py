@@ -18,12 +18,11 @@ def _session(name="Practice 1", status="Finished", root=None):
     return session
 
 
-def _aggregate(complete=True) -> weekend.TyreAggregate:
+def _aggregate() -> weekend.TyreAggregate:
     return {
         "drivers": {"AAA": {"Sessions": ["FP1"], "Compounds": ["SOFT"]}},
         "order": ["AAA"], "figure_names": ["AAA"], "sprint": False,
         "event": {"year": 2026, "round": 13, "location": "Baku"},
-        "complete": complete,
         "session_signatures": {"FP1": "session"},
     }
 
@@ -107,7 +106,6 @@ def test_tyre_snapshot_reuses_current_session_skips_future_and_loads_started_sib
 
     snapshot = weekend.collect_tyre_snapshot(current, Mock())
     assert snapshot.aggregate is not None
-    assert snapshot.aggregate["complete"] is False
     assert snapshot.fingerprint is not None
     assert current.load_count == 0
     assert future.load_count == 0
@@ -203,23 +201,6 @@ def test_tyre_snapshot_requires_recognized_schedule_slots() -> None:
     snapshot = weekend.collect_tyre_snapshot(current, Mock())
     assert snapshot.aggregate is not None
     assert snapshot.fingerprint is None
-
-
-@pytest.mark.parametrize(
-    ("statuses", "complete"),
-    [
-        (["Finished"], True),
-        (["Started", "Finished", "Finalised"], True),
-        (["Started", "Finished", "Finalised", "Ends"], True),
-        (["Started", "Finished", "Started", "Ends"], False),
-        (["Started", "Finished", "Started"], False),
-        (["Started", "Ends"], False),
-    ],
-)
-def test_finished_status_requires_latest_terminal_evidence(statuses, complete) -> None:
-    session = _session()
-    session.session_status = pd.DataFrame({"Status": statuses})
-    assert weekend._session_is_complete(session) is complete
 
 
 @pytest.mark.parametrize(

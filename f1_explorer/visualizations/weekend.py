@@ -37,7 +37,6 @@ class TyreAggregate(TypedDict):
     figure_names: list[str]
     sprint: bool
     event: WeekendEvent
-    complete: bool
     session_signatures: dict[str, str]
 
 
@@ -45,43 +44,6 @@ class TyreAggregate(TypedDict):
 class TyreSnapshot:
     aggregate: TyreAggregate | None
     fingerprint: str | None
-
-
-def _session_status(session) -> str:
-    status = getattr(session, "session_status", None)
-    if status is None:
-        status = getattr(session, "session_status_data", None)
-    if status is None:
-        return ""
-    if hasattr(status, "iloc"):
-        try:
-            status = status.iloc[-1]
-        except (IndexError, KeyError):
-            return ""
-    if hasattr(status, "get"):
-        status = status.get("Status", status.get("status", ""))
-    return str(status).strip().casefold()
-
-
-def _session_is_complete(session) -> bool:
-    status: pd.DataFrame | None = getattr(session, "session_status", None)
-    if status is None:
-        status = getattr(session, "session_status_data", None)
-    if status is None:
-        return False
-    try:
-        values = list(status["Status"])
-    except (KeyError, TypeError, IndexError):
-        return _session_status(session) in {"finished", "finalised", "finalized"}
-    normalized = [str(value).strip().casefold() for value in values]
-    if not normalized:
-        return False
-    if normalized[-1] in {"finished", "finalised", "finalized"}:
-        return True
-    if normalized[-1] == "ends":
-        non_ends = [value for value in normalized if value != "ends"]
-        return bool(non_ends and non_ends[-1] in {"finished", "finalised", "finalized"})
-    return False
 
 
 def _fresh_tyre_stints(session) -> list[tuple[str, pd.DataFrame]]:
@@ -165,7 +127,6 @@ def _collect_tyres(
     order: list[str] = []
     sprint = False
     event_info: WeekendEvent = {"year": year, "round": race_number, "location": ""}
-    race_complete = False
     session_signatures: dict[str, str] = {}
     verified = True
     now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
@@ -207,8 +168,6 @@ def _collect_tyres(
                 }
                 session_order = list(session.results.Abbreviation)
                 session_sprint = session.event.EventFormat == "sprint_qualifying"
-                if session_name == "R":
-                    race_complete = _session_is_complete(session)
         except Exception as error:
             verified = False
             log.warning("weekend tyre data unavailable", session=session_name, error=str(error))
@@ -223,7 +182,6 @@ def _collect_tyres(
     figure_names = order + [name for name in drivers if name not in order]
     aggregate = TyreAggregate(
         drivers=drivers, order=order, figure_names=figure_names, sprint=sprint, event=event_info,
-        complete=race_complete and verified,
         session_signatures=session_signatures,
     ) if drivers else None
     fingerprint = None
