@@ -279,7 +279,10 @@ class TrendFigureTest(unittest.TestCase):
         self.assertEqual(figure.data[0].cells.values[4], ["3"])
         self.assertEqual(figure.data[0].cells.values[5], ["+0.100"])
         self.assertEqual(figure.data[0].cells.values[7], ["1"])
-        self.assertEqual(len(figure.layout.updatemenus[0].buttons), 2)
+        menu = figure.layout.updatemenus[0]
+        self.assertEqual(menu.direction, "down")  # long labels do not fit side by side
+        self.assertEqual([button.args[1] for button in menu.buttons],
+                         [{"updatemenus[0].active": 0}, {"updatemenus[0].active": 1}])
         html = trend_details(figure.layout.meta)
         self.assertIn("燃料消費・路面変化・トラフィックは補正しない", html)
         self.assertIn("&lt;VER&gt;", html)

@@ -34,11 +34,13 @@ def variant_table_figure(
     if len(variants) > 1 or show_single_menu:
         figure.update_layout(updatemenus=[{
             # Plotly reads the outer list as one entry per trace, so the columns are nested.
+            # Setting ``active`` explicitly also stops Plotly from inferring the entry from
+            # the cells, which picks the wrong label when two variants hold the same rows.
             "buttons": [
-                {"label": label, "method": "update", "args": [{"cells.values": [columns]}]}
-                for label, columns in variants
+                {"label": label, "method": "update", "args": [{"cells.values": [columns]}, {"updatemenus[0].active": index}]}
+                for index, (label, columns) in enumerate(variants)
             ],
-            "type": "dropdown", "direction": "right", "x": 0, "y": 1.14, "xanchor": "left", "active": active,
+            "type": "dropdown", "direction": "down", "x": 0, "y": 1.14, "xanchor": "left", "active": active,
         }])
     return figure
 
