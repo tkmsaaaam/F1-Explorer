@@ -185,8 +185,9 @@ global.window = {
           }
           if (target) target[parts[0]] = value;
         }
-        if (layoutUpdate["yaxis.range"]) node.emit?.("plotly_relayout", layoutUpdate);
       }
+      // Like Plotly, an update never emits plotly_relayout, even when it changes the layout.
+      node.emit?.("plotly_update", {data: [traceUpdate], layout: layoutUpdate});
       return Promise.resolve();
     },
     relayout(node, update) {updates.push([node, update]); return Promise.resolve();},

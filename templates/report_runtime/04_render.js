@@ -279,7 +279,7 @@
           window.Plotly.relayout(node, {"yaxis.autorange": false, "yaxis.range": range});
         };
         sliders.forEach((slider) => slider.addEventListener("input", applyYRange));
-        node.on("plotly_relayout", () => {
+        const syncSliders = () => {
           const range = node._fullLayout.yaxis.range;
           const low = Math.min(...range), high = Math.max(...range);
           // Recompute bounds from current data so switching pairs also shrinks
@@ -296,7 +296,10 @@
           sliders[0].value = low;
           sliders[1].value = high;
           output.value = `${low.toFixed(3)} – ${high.toFixed(3)}`;
-        });
+        };
+        // Plotly.update, which menus use, emits only plotly_update.
+        node.on("plotly_relayout", syncSliders);
+        node.on("plotly_update", syncSliders);
       }
       node.on("plotly_relayout", (event) => {
         if (!reverseYAxis || !event || event["yaxis.autorange"] !== true || allYValues.length < 2) return;
