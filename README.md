@@ -147,6 +147,24 @@ uses.
 If the input version changes, review the cache changes and the new metrics
 before updating the corresponding baseline together. Keep raw caches local.
 
+### Local browser tests
+
+The Node.js tests replace Plotly with a small mock. This suite opens reports in
+headless Chrome with the bundled Plotly instead, and is also excluded from
+ordinary discovery. It needs the Chrome that Kaleido uses, but no FastF1 cache.
+
+```bash
+MPLBACKEND=Agg .venv/bin/python -m pytest tests/browser/controls.py -q -W error::DeprecationWarning
+```
+
+It builds reports from small synthetic sessions and covers R-18 to R-21, P-32
+and Q-27. Menus and buttons are clicked with real mouse events, so an entry
+that is off screen or covered fails the check. The drawn cells, menu labels,
+pair markers and Y-range sliders are compared with the data embedded in the
+report. It also covers sorting, CSV download, restoring a shared URL in a new
+tab, and changing the URL of an open page. Any script error fails the test.
+Run it after changing `templates/report_runtime/`, a menu, or the Plotly version.
+
 ## Configuration
 
 Before running the scripts, create a local configuration file:
